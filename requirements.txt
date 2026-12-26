@@ -1,5 +1,6 @@
 python-jobspy>=1.5.0
 pyyaml>=6.0
 pydantic>=2.5
+gspread>=6.2
 python-dotenv>=1.0
 pytest>=8.0

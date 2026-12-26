@@ -16,6 +16,7 @@ import re
 from jobhunter.config import Settings
 from jobhunter.experience import years_needed
 from jobhunter.models import Job
+from jobhunter.salary import PER_YEAR
 from jobhunter.text import norm
 
 ENTRY, LIKELY_ENTRY, UNCLEAR = "Entry", "Likely entry", "Unclear"
@@ -65,7 +66,6 @@ CLUES_NEEDED = 2            # one side must lead by this many to call it
 HIGH_START_PAY = 95_000     # starting pay at/above this counts as an "experienced" clue
 VERY_HIGH_START_PAY = 120_000  # ...and at/above this it's enough on its own
 LOW_TOP_PAY = 65_000        # top pay at/below this counts as an "entry" clue
-_PER_YEAR = {"yearly": 1, "monthly": 12, "weekly": 52, "daily": 260, "hourly": 2080}
 
 
 def _description_says(pattern: re.Pattern, text: str) -> str | None:
@@ -86,7 +86,7 @@ def _numeral(title: str) -> tuple[int, str] | None:
 def _from_clues(job: Job, text: str) -> tuple[str, str]:
     entry = [name for name, p in _ENTRY_CLUES.items() if p.search(text)]
     exp = [name for name, p in _EXPERIENCED_CLUES.items() if p.search(text)]
-    rate = _PER_YEAR.get(job.interval or "")
+    rate = PER_YEAR.get(job.interval or "")
     if rate and job.min_amount and job.min_amount * rate >= HIGH_START_PAY:
         exp.append(f"pay starts at ${job.min_amount * rate:,.0f}")
     if rate and job.max_amount and job.max_amount * rate <= LOW_TOP_PAY:

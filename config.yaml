@@ -68,6 +68,10 @@ defaults:
   # include_keywords to be kept. Raise to be stricter, lower to catch more.
   min_category_score: 4
 
+  # Google Sheet: move a job to the Archive tab this many days after it was collected,
+  # unless Applied is Y. null = never.
+  archive_after_days: 30
+
   # Reserved for later: ask Claude to categorize ambiguous titles. Not built yet.
   ai_fallback: false
 

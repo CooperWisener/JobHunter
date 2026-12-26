@@ -1,6 +1,6 @@
 # JobHunter
 
-JobHunter searches several job sites at once and keeps the jobs that fit the roles you're after. It works out how senior each job is, removes duplicates, and saves only the new ones to a dated spreadsheet file (CSV).
+JobHunter searches several job sites at once and keeps the jobs that fit the roles you're after. It works out how senior each job is, removes duplicates, and saves only the new ones to a dated spreadsheet file (CSV) and, if you set one up, a Google Sheet where you can track what you've applied to.
 
 It only reads public listings. It never logs in to a job site and never applies for anything.
 
@@ -10,7 +10,7 @@ It only reads public listings. It never logs in to a job site and never applies 
 |---|---|
 | 1. Search job sites and save to CSV | Done |
 | 2. Settings file, categories, filters, duplicate removal | Done |
-| 3. Google Sheet with a tab per category and an Applied column | Planned |
+| 3. Google Sheet with a tab per category and an Applied column | Built, not yet tried on a live sheet |
 | 4. Job level and experience needed | Done |
 | 4. Salary compared with the local average | Planned |
 | 5. Daily scheduling | Planned |
@@ -28,7 +28,35 @@ python -m venv .venv
 
 On macOS or Linux, use `.venv/bin/python` in place of `.\.venv\Scripts\python.exe`.
 
-No accounts or API keys are needed yet. `.env.example` lists the ones that the planned phases will use.
+No accounts or keys are needed to save results to a CSV file. To use a Google Sheet as well, follow the next section.
+
+## Connecting a Google Sheet (optional)
+
+JobHunter signs in to Google as a "service account", a separate robot login that can only open sheets you share with it.
+
+1. Go to the [Google Cloud Console](https://console.cloud.google.com) and create a project.
+2. Search for **Google Sheets API** and click **Enable**.
+3. Search for **Service Accounts** and create one. It doesn't need any roles.
+4. Open the service account, go to **Keys**, then **Add key > Create new key > JSON**. Save the downloaded file outside this folder. Treat it like a password.
+5. Create a blank Google Sheet. Click **Share**, and add the service account's email address as an **Editor**. The address ends in `.iam.gserviceaccount.com`.
+6. Copy `.env.example` to `.env` and fill in `GOOGLE_SA_KEY_PATH` (where you saved the key) and `SHEET_ID` (the sheet's web address).
+
+To add jobs you've already saved to a CSV:
+
+```powershell
+.\.venv\Scripts\python.exe run.py --from-csv output/jobs-YYYY-MM-DD.csv
+```
+
+From then on, every normal run updates the sheet too.
+
+### Using the sheet
+
+- Each category has its own tab, with the newest jobs first.
+- Set **Applied** to Y when you apply. JobHunter never changes it on a job that's already there.
+- You can add your own columns to the right of the last one. They stay with their jobs. The last one, Job ID, is hidden, and JobHunter needs it.
+- Don't rename, move or insert columns among the original ones. If the header row changes, JobHunter leaves that tab alone and says so.
+- Jobs move to the **Archive** tab 30 days after they were collected, unless Applied is Y. Change this with `archive_after_days` in `config.yaml`.
+- Market Average and Salary Comparison are empty for now. A later phase fills them in.
 
 ## Running it
 
@@ -42,7 +70,9 @@ A full run takes roughly 10 to 15 minutes, because it pauses between searches to
 |---|---|
 | `--only "Data Analyst"` | Searches just that category. Repeat it for more than one. |
 | `--days 30` | Looks back 30 days for this run, for example after a gap. |
-| `--dry-run` | Doesn't remember the jobs it found, so a later run will list them again. |
+| `--dry-run` | Doesn't update the Google Sheet or remember the jobs it found, so a later run will list them again. |
+| `--no-sheet` | Saves to CSV only, even if a Google Sheet is set up. |
+| `--from-csv FILE` | Skips searching and adds a saved CSV to the Google Sheet. |
 | `--full-description` | Saves whole job descriptions instead of the first 300 characters. |
 | `--csv path/to/file.csv` | Saves the results somewhere else. |
 
@@ -50,7 +80,7 @@ The first run looks back 14 days, and later runs look back 7. Each run lists onl
 
 ## What you get
 
-Each row is one job. The main columns are:
+Each row in the CSV is one job. The main columns are:
 
 | Column | Meaning |
 |---|---|
@@ -88,6 +118,7 @@ Everything is in `config.yaml`, with comments explaining each setting. You don't
 | `entry_max_years`, `senior_min_years` | The cutoffs for Entry and Senior |
 | `exclude_title_keywords` | Titles to skip, such as "senior" or "manager" |
 | `min_category_score` | How closely a title must match a category |
+| `archive_after_days` | When old jobs move to the Archive tab |
 | `target_companies` | Companies to check directly through Greenhouse, Lever or Ashby |
 
 ### Adding a category
@@ -146,6 +177,7 @@ The tests don't use the internet. Some of them read `config.yaml`, so changing y
 | `jobhunter/levels.py`, `jobhunter/experience.py` | Work out the level and the years needed |
 | `jobhunter/filters.py` | Drops jobs that don't fit |
 | `jobhunter/dedupe.py` | Removes duplicates and remembers past jobs |
+| `jobhunter/sheets.py`, `jobhunter/salary.py` | Update the Google Sheet and show pay per year |
 | `jobhunter/pipeline.py` | Runs the steps in order |
 
 Built with [JobSpy](https://github.com/speedyapply/JobSpy).

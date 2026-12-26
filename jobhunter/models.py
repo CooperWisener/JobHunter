@@ -1,7 +1,7 @@
 """Normalized job record shared by every source."""
 from __future__ import annotations
 
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass, field, fields
 from datetime import date
 
 
@@ -36,6 +36,21 @@ class Job:
     date_collected: date | None = None # day this tool found it
     job_id: str = ""                   # stable hash, used as the hidden sheet key
     extra: dict = field(default_factory=dict)
+
+    @classmethod
+    def from_row(cls, row: dict) -> Job:
+        """Rebuild a job from a saved CSV row."""
+        kw = {f.name: row[f.name] for f in fields(cls) if row.get(f.name) not in (None, "")}
+        for k in ("date_posted", "date_collected"):
+            kw[k] = date.fromisoformat(kw[k]) if k in kw else None
+        for k in ("min_amount", "max_amount", "match_score"):
+            if k in kw:
+                kw[k] = float(kw[k])
+        kw["is_remote"] = row.get("is_remote") == "True"
+        for k in ("title", "company", "location", "source", "job_url", "apply_url"):
+            kw.setdefault(k, "")
+        kw["description"] = row.get("description_snippet") or ""
+        return cls(**kw)
 
     def to_row(self, description_chars: int | None = 300) -> dict:
         row = asdict(self)

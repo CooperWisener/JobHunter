@@ -48,6 +48,7 @@ class Settings(BaseModel):
     senior_min_years: float = 6
     max_years_experience: int | None = None
     min_category_score: float = 4
+    archive_after_days: int | None = 30
     ai_fallback: bool = False
 
     @field_validator("remote", mode="before")
