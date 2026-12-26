@@ -1,16 +1,44 @@
 import type { Job, SearchForm } from "./types";
 
 export const BLANK: SearchForm = {
-  title: "", cities: [], radius: 25, remote: "yes", levels: ["entry"], include_unclear: true,
+  titles: [], cities: [], radius: 25, remote: "yes", levels: ["entry"], include_unclear: true,
   posted_within_days: 14, job_type: null, min_salary: null, exclude_words: [],
   sites: ["indeed", "glassdoor"], closeness: "similar", results_per_search: 25,
 };
-export const MAX_CITIES = 3;
+export const MAX_TITLES = 5;
+export const MAX_CITIES = 5;
+
+/** How many searches each site has to run. */
+export function searchesPerSite(f: SearchForm): number {
+  const places = (f.remote === "only" ? 0 : f.cities.length) + (f.remote === "no" ? 0 : 1);
+  return f.titles.length * places;
+}
 
 /** Rough wait in seconds. Sites are searched at the same time, so the slowest one decides. */
 export function estimateSeconds(f: SearchForm): number {
-  const places = (f.remote === "only" ? 0 : f.cities.length) + (f.remote === "no" ? 0 : 1);
-  return places * (f.sites.includes("linkedin") ? 30 : 8);
+  return searchesPerSite(f) * (f.sites.includes("linkedin") ? 30 : 8);
+}
+
+export const durationText = (s: number) => (s < 90 ? `about ${s} seconds` : `about ${Math.round(s / 60)} minutes`);
+
+export const siteName = (s: string) => ({ indeed: "Indeed", glassdoor: "Glassdoor", linkedin: "LinkedIn" })[s] ?? s;
+
+const joinWords = new Intl.ListFormat("en", { type: "conjunction" });
+export const listText = (items: string[]) => joinWords.format(items);
+
+export function placesText(f: SearchForm): string {
+  if (f.remote === "only") return "remote only";
+  const near = `within ${f.radius} miles of ${f.cities.length > 2 ? `${f.cities.length} cities` : listText(f.cities)}`;
+  return f.remote === "yes" ? `${near}, plus remote` : near;
+}
+
+/** Reads "chicago il", "Chicago, IL" or just "chicago" (when it's one of the suggestions). */
+export function parseCity(text: string, suggestions: string[]): string | null {
+  const t = text.trim().replace(/\s+/g, " ");
+  const known = suggestions.find((c) => c.toLowerCase().replace(",", "") === t.toLowerCase().replace(",", "") || c.toLowerCase().split(",")[0] === t.toLowerCase());
+  if (known) return known;
+  const m = /^([^,]{2,60}?)\s*,\s*([a-z]{2})$/i.exec(t);
+  return m && `${m[1]}, ${m[2].toUpperCase()}`;
 }
 
 export type SortKey = "match" | "title" | "company" | "location" | "level" | "experience" | "pay_sort" | "date_posted" | "source";
@@ -41,10 +69,10 @@ export function sortJobs(jobs: Job[], { key, desc }: Sort): Job[] {
   });
 }
 
-export function filterJobs(jobs: Job[], text: string, level: string): Job[] {
+export function filterJobs(jobs: Job[], text: string, level: string, title = ""): Job[] {
   const words = text.toLowerCase().split(/\s+/).filter(Boolean);
   return jobs.filter((j) => {
-    if (level && j.level !== level) return false;
+    if ((level && j.level !== level) || (title && j.searched_title !== title)) return false;
     const all = `${j.title} ${j.company} ${j.location} ${j.source}`.toLowerCase();
     return words.every((w) => all.includes(w));
   });

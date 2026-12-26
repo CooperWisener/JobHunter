@@ -3,7 +3,7 @@ export type Site = "indeed" | "glassdoor" | "linkedin";
 
 /** Same fields as SearchRequest in jobhunter/search.py. */
 export interface SearchForm {
-  title: string;
+  titles: string[];
   cities: string[];
   radius: number;
   remote: "yes" | "no" | "only";
@@ -22,7 +22,7 @@ export interface Job {
   id: string;
   match: number;
   title: string;
-  marks: [number, number][];
+  searched_title: string;
   company: string;
   location: string;
   level: string;
@@ -44,7 +44,7 @@ export interface Summary {
   status: "done" | "cancelled";
   count: number;
   found: number;
-  searched: string;
+  searched: string[];
   hidden: Record<string, number>;
   problems: Record<string, string>;
 }
@@ -58,11 +58,10 @@ export interface Running {
   request: SearchForm;
   status: "running" | "cancelling" | "failed";
   error?: string;
-  progress: { searched: string; total: number; done: number; found: number; problems: Record<string, string> };
+  progress: { searched: string[]; total: number; done: number; found: number; problems: Record<string, string>; waiting: Site[] };
 }
 
 export interface Saved {
   id: number;
-  title: string;
   request: SearchForm;
 }

@@ -111,7 +111,7 @@ def create_app(db_path: str | Path = ROOT / "data/app.db", search=search_once) -
 
     @app.post("/api/saved", status_code=201)
     def save(req: SearchRequest) -> list[dict]:
-        store.save_title(req.model_dump())
+        store.save(req.model_dump())
         return store.saved()
 
     @app.delete("/api/saved/{saved_id}")

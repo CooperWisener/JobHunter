@@ -1,4 +1,4 @@
-"""Saved job titles and recent searches, kept in data/app.db on this computer."""
+"""Saved searches and recent searches, kept in data/app.db on this computer."""
 from __future__ import annotations
 
 import json
@@ -31,12 +31,12 @@ class Store:
             rows = db.execute("SELECT id, title, request FROM saved ORDER BY title COLLATE NOCASE").fetchall()
         return [{"id": r["id"], "title": r["title"], "request": json.loads(r["request"])} for r in rows]
 
-    def save_title(self, request: dict) -> None:
-        """Save a title with its filters. Saving it again updates the filters."""
+    def save(self, request: dict) -> None:
+        """Save job titles with their cities and filters. Saving the same titles again updates the rest."""
         with closing(self._open()) as db, db:
             db.execute("INSERT INTO saved (title, request, saved_at) VALUES (?, ?, ?) "
                        "ON CONFLICT(title) DO UPDATE SET title = excluded.title, request = excluded.request",
-                       (request["title"], json.dumps(request), _now()))
+                       (", ".join(request["titles"]), json.dumps(request), _now()))
 
     def delete_saved(self, saved_id: int) -> bool:
         with closing(self._open()) as db, db:

@@ -130,9 +130,11 @@ def _scrape_one(site: str, term: str, location: str, radius: int | None, remote:
 
 def search_category(cat: Category, settings: Settings, stats: RunStats,
                     blocked: set[str], on_search: Callable[[str, int, str | None], None] | None = None,
-                    cancel: threading.Event | None = None) -> list[Job]:
+                    cancel: threading.Event | None = None,
+                    on_wait: Callable[[str], None] | None = None) -> list[Job]:
     """Run every search for this category. `on_search(site, jobs_found, error)` is called
-    after each one; setting `cancel` stops before the next one."""
+    after each one, and `on_wait(site)` before the long pause when a site refuses us;
+    setting `cancel` stops before the next one."""
     jobs: list[Job] = []
     consecutive_fail: dict[str, int] = {}
     for term in cat.search_terms:
@@ -149,6 +151,8 @@ def search_category(cat: Category, settings: Settings, stats: RunStats,
                 stats.searches[site] += 1
                 if err and _is_rate_limited(err):
                     log.warning("%s rate-limited (%s); waiting %ss and retrying once", site, err, RATE_LIMIT_WAIT)
+                    if on_wait:
+                        on_wait(site)
                     _pause(RATE_LIMIT_WAIT, cancel)
                     if cancel and cancel.is_set():
                         return jobs

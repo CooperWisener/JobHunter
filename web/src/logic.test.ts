@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { BLANK, estimateSeconds, filterJobs, parseDescription, postedText, sortJobs } from "./logic";
+import { BLANK, durationText, estimateSeconds, filterJobs, parseCity, parseDescription, placesText, postedText, sortJobs } from "./logic";
 import type { Job } from "./types";
 
 const job = (over: Partial<Job>): Job => ({
-  id: "x", match: 90, title: "Data Analyst", marks: [], company: "Acme", location: "Chicago, IL", level: "Entry",
+  id: "x", match: 90, title: "Data Analyst", searched_title: "Data Analyst", company: "Acme", location: "Chicago, IL", level: "Entry",
   level_reason: "", experience: "Not listed", pay: "", pay_sort: null, date_posted: null, date_collected: null,
   source: "Indeed", description: "", link: "", ...over,
 });
@@ -26,6 +26,7 @@ it("filters by every word and by level", () => {
   const jobs = [job({ id: "a" }), job({ id: "b", company: "Zed", level: "Unclear" })];
   expect(ids(filterJobs(jobs, "zed chicago", ""))).toBe("b");
   expect(ids(filterJobs(jobs, "", "Entry"))).toBe("a");
+  expect(ids(filterJobs([...jobs, job({ id: "c", searched_title: "Nurse" })], "", "", "Nurse"))).toBe("c");
 });
 
 it("describes dates", () => {
@@ -34,9 +35,24 @@ it("describes dates", () => {
     .toEqual(["Today", "Yesterday", "6 days ago", "Not listed"]);
 });
 
-it("estimates time from places and sites", () => {
-  expect(estimateSeconds({ ...BLANK, cities: ["Chicago, IL"] })).toBe(16);
-  expect(estimateSeconds({ ...BLANK, remote: "only", cities: ["Chicago, IL"] })).toBe(8);
+it("estimates time from titles, places and sites", () => {
+  const f = { ...BLANK, titles: ["Data Analyst"], cities: ["Chicago, IL"] };
+  expect(estimateSeconds(f)).toBe(16);
+  expect(estimateSeconds({ ...f, titles: ["Data Analyst", "Nurse"] })).toBe(32);
+  expect(estimateSeconds({ ...f, remote: "only" })).toBe(8);
+  expect([durationText(16), durationText(240)]).toEqual(["about 16 seconds", "about 4 minutes"]);
+});
+
+it("describes where a search looked", () => {
+  const f = { ...BLANK, cities: ["Chicago, IL", "Madison, WI"] };
+  expect(placesText(f)).toBe("within 25 miles of Chicago, IL and Madison, WI, plus remote");
+  expect(placesText({ ...f, remote: "only" })).toBe("remote only");
+});
+
+it("reads cities however they're typed", () => {
+  const found = ["Chicago, IL", "Chicago Heights, IL"];
+  expect(["chicago", "chicago il", "Chicago,IL", "Tiny Town, wi", "chic"].map((t) => parseCity(t, found)))
+    .toEqual(["Chicago, IL", "Chicago, IL", "Chicago, IL", "Tiny Town, WI", null]);
 });
 
 it("turns rough markdown into plain blocks", () => {

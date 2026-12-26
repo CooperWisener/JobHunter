@@ -7,6 +7,9 @@ PER_YEAR = {"yearly": 1, "monthly": 12, "weekly": 52, "daily": 260, "hourly": 20
 def annual_range(low: float | None, high: float | None, interval: str | None) -> tuple[float, float] | None:
     """(low, high) per year, or None if pay isn't listed or its interval is unknown."""
     rate = PER_YEAR.get((interval or "").lower())
+    if rate and rate > 1 and low and high and high >= low * rate:
+        # Sites sometimes pair a monthly (or hourly) low with the yearly high from the same ad.
+        return low * rate, high
     amounts = [a * rate for a in (low, high) if a] if rate else []
     return (min(amounts), max(amounts)) if amounts else None
 

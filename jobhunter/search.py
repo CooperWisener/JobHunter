@@ -1,4 +1,4 @@
-"""One search for any job title, as the web app runs it.
+"""One search for any job titles, as the web app runs it.
 
 Unlike run.py, this doesn't use config.yaml's categories or remember past jobs:
 titles are matched by similarity (matching.py), and a repeated search shows everything.
@@ -32,13 +32,14 @@ STATES = set("AL AK AZ AR CA CO CT DE DC FL GA HI ID IL IN IA KS KY LA ME MD MA 
              "NC ND OH OK OR PA PR RI SC SD TN TX UT VT VA WA WV WI WY".split())
 LEVEL_CHOICES = {"entry": [ENTRY, LIKELY_ENTRY], "mid": [MID, LIKELY_EXPERIENCED],
                  "senior": [SENIOR, LIKELY_EXPERIENCED]}
+MAX_TITLES = MAX_CITIES = 5
 LINKEDIN_LIMITS = SiteOverride(pause_seconds=10, results_per_site=15)
 
 
 class SearchRequest(BaseModel):
     """What the form sends. The limits keep one search small enough not to get blocked."""
-    title: str = Field(min_length=2, max_length=80)
-    cities: list[str] = Field(default_factory=list, max_length=3)
+    titles: list[str]
+    cities: list[str] = Field(default_factory=list)
     radius: int = Field(25, ge=5, le=100)
     remote: Literal["yes", "no", "only"] = "yes"
     levels: list[Literal["entry", "mid", "senior"]] = Field(default_factory=lambda: list(LEVEL_CHOICES), min_length=1)
@@ -52,13 +53,19 @@ class SearchRequest(BaseModel):
     closeness: Literal["close", "similar", "broad"] = "similar"
     results_per_search: int = Field(25, ge=10, le=50)
 
-    @field_validator("title")
+    @field_validator("titles")
     @classmethod
-    def _title(cls, v):
-        v = " ".join(v.split())
-        if not re.search(r"[a-z]{2}", v, re.I):
-            raise ValueError("Enter a job title.")
-        return v
+    def _titles(cls, v):
+        out: dict[str, str] = {}
+        for title in (" ".join(t.split()) for t in v):
+            if not re.search(r"[a-z]{2}", title, re.I) or len(title) > 80:
+                raise ValueError(f"'{title[:60]}' isn't a job title we can search for.")
+            out.setdefault(title.lower(), title)
+        if not out:
+            raise ValueError("Add at least one job title.")
+        if len(out) > MAX_TITLES:
+            raise ValueError(f"Search up to {MAX_TITLES} job titles at a time.")
+        return list(out.values())
 
     @field_validator("cities")
     @classmethod
@@ -69,7 +76,10 @@ class SearchRequest(BaseModel):
             if not m or m.group(2).upper() not in STATES:
                 raise ValueError(f"Write the city as 'City, ST', for example 'Chicago, IL' (got '{city[:60]}').")
             out.append(f"{m.group(1)}, {m.group(2).upper()}")
-        return list(dict.fromkeys(out))
+        out = list(dict.fromkeys(out))
+        if len(out) > MAX_CITIES:
+            raise ValueError(f"Search up to {MAX_CITIES} cities at a time.")
+        return out
 
     @field_validator("levels", "sites")
     @classmethod
@@ -87,6 +97,13 @@ class SearchRequest(BaseModel):
             raise ValueError("Add at least one city, or choose remote only.")
         return self
 
+    def searched(self) -> list[str]:
+        """The titles as sent to the job sites, with spelling fixed."""
+        out: dict[str, str] = {}
+        for title in map(fix_spelling, self.titles):
+            out.setdefault(title.lower(), title)
+        return list(out.values())
+
     def settings(self) -> Settings:
         levels = [lvl for choice in self.levels for lvl in LEVEL_CHOICES[choice]]
         return Settings(
@@ -95,18 +112,19 @@ class SearchRequest(BaseModel):
             remote=self.remote, job_type=self.job_type, posted_within_days=self.posted_within_days,
             results_per_site=self.results_per_search, exclude_title_keywords=self.exclude_words,
             levels=list(dict.fromkeys(levels + ([UNCLEAR] if self.include_unclear else []))),
-            min_salary=self.min_salary, searched_title=self.title,
+            min_salary=self.min_salary,
         )
 
 
 @dataclass
 class Progress:
     """Updated while a search runs."""
-    searched: str = ""                                      # the title as sent, with spelling fixed
+    searched: list[str] = field(default_factory=list)       # the titles as sent, with spelling fixed
     total: int = 0                                          # searches to run, over all sites
     done: int = 0
     found: int = 0                                          # raw listings, before any filtering
     problems: dict[str, str] = field(default_factory=dict)  # site -> what went wrong
+    waiting: list[str] = field(default_factory=list)        # sites that refused us and will be tried again
 
 
 @dataclass
@@ -127,17 +145,21 @@ def _reason_group(reason: str) -> str:
 
 
 def pick_jobs(raw: list[Job], req: SearchRequest, settings: Settings) -> SearchResult:
-    """Match titles, set levels, filter and remove duplicates. Best matches first, then newest."""
+    """Match titles, set levels, filter and remove duplicates. Best matches first, then newest.
+    Each job counts towards the one searched title it fits best."""
+    searched = req.searched()
+    by_title = {t: settings.model_copy(update={"searched_title": t}) for t in searched}
     hidden: Counter[str] = Counter()
     matched: list[Job] = []
     for job in raw:
-        job.category, job.match_score = req.title, title_match(req.title, job.title)
+        job.category = max(searched, key=lambda t: title_match(t, job.title))
+        job.match_score = title_match(job.category, job.title)
         job.date_collected = date.today()
         if job.match_score >= CLOSENESS[req.closeness]:
             matched.append(job)
         else:
             hidden["title not close enough"] += 1
-    set_levels(matched, lambda _: settings)
+    set_levels(matched, lambda j: by_title[j.category])
     kept: list[Job] = []
     for job in matched:
         if reason := drop_reason(job, settings):
@@ -156,23 +178,28 @@ def search_once(req: SearchRequest, progress: Progress | None = None,
     """Search every chosen site at the same time (one thread each, at the normal pace).
     One site failing doesn't stop the others. If cancelled, returns what was found so far."""
     settings, progress = req.settings(), progress or Progress()
-    progress.searched = fix_spelling(req.title)
-    cat = Category(tab=req.title, search_terms=[progress.searched])
-    progress.total = count_searches(settings) * len(req.sites)
+    progress.searched = req.searched()
+    cat = Category(tab="Web search", search_terms=progress.searched)
+    progress.total = count_searches(settings) * len(progress.searched) * len(req.sites)
     lock = threading.Lock()
 
     def on_search(site: str, n: int, err: str | None) -> None:
         with lock:
             progress.done += 1
+            progress.waiting = [s for s in progress.waiting if s != site]
             progress.found += n
             if err:
                 blocked = "429" in err or "blocked" in err.lower()
                 progress.problems[site] = "blocked us for now" if blocked else "had an error"
 
+    def on_wait(site: str) -> None:
+        with lock:
+            progress.waiting = [*progress.waiting, site]
+
     def one_site(site: str) -> list[Job]:
         try:
             return search_category(cat, settings.model_copy(update={"sites": [site]}), RunStats(), set(),
-                                   on_search, cancel)
+                                   on_search, cancel, on_wait)
         except Exception:
             log.exception("%s failed", site)
             with lock:

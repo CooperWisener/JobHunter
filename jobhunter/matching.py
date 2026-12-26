@@ -148,10 +148,3 @@ def title_match(search: str, job_title: str) -> int:
     covered = sum(_weight(w) * max(_credit(w, h) for h in have) for w in want) / total
     used = sum(_weight(h) * max(_credit(w, h) for w in want) for h in have) / sum(map(_weight, have))
     return round(100 * covered * (_COVERAGE_SHARE + (1 - _COVERAGE_SHARE) * used))
-
-
-def matched_spans(search: str, job_title: str) -> list[tuple[int, int]]:
-    """(start, end) of each word in job_title that counted towards the match, for highlighting."""
-    want = [_fix_typo(w) for w in words(search)]
-    return [m.span() for m in re.finditer(r"[^\W_]+", job_title)
-            if norm(m.group(0)) not in _IGNORED and any(_credit(w, h) for h in words(m.group(0)) for w in want)]

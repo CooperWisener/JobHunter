@@ -1,139 +1,141 @@
-import type { ReactNode } from "react";
-import { CityInput } from "./CityInput";
-import { estimateSeconds } from "./logic";
-import type { Level, Saved, SearchForm as Form, Site } from "./types";
+import { useRef, type FormEvent, type ReactNode } from "react";
+import { api } from "./api";
+import { SaveIcon, SearchIcon } from "./icons";
+import { durationText, estimateSeconds, MAX_CITIES, MAX_TITLES, parseCity, searchesPerSite } from "./logic";
+import { TokenInput } from "./TokenInput";
+import type { Level, SearchForm as Form, Site } from "./types";
+
+export type FormErrors = Partial<Record<"titles" | "cities" | "levels" | "sites" | "form", string>>;
 
 interface Props {
   form: Form;
-  onChange: (form: Form) => void;
-  onSearch: () => void;
+  errors: FormErrors;
   busy: boolean;
-  error: string;
-  saved: Saved[];
+  saved: boolean;
+  pastTitles: string[];
+  onChange: (part: Partial<Form>) => void;
+  onSearch: () => void;
   onSave: () => void;
-  onUnsave: (id: number) => void;
 }
 
 const LEVELS: [Level, string][] = [["entry", "Entry"], ["mid", "Mid"], ["senior", "Senior"]];
 const SITES: [Site, string][] = [["indeed", "Indeed"], ["glassdoor", "Glassdoor"], ["linkedin", "LinkedIn"]];
+const LINKEDIN_COMFORT = 10; // it usually starts blocking after about this many searches
 const toggle = <T,>(list: T[], item: T) => (list.includes(item) ? list.filter((x) => x !== item) : [...list, item]);
 
-export function SearchForm({ form, onChange, onSearch, busy, error, saved, onSave, onUnsave }: Props) {
-  const set = (part: Partial<Form>) => onChange({ ...form, ...part });
-  const title = form.title.trim();
-  const mine = saved.find((s) => s.title.toLowerCase() === title.toLowerCase());
-  const changed = mine && JSON.stringify({ ...mine.request, title: "" }) !== JSON.stringify({ ...form, title: "" });
+export function SearchForm({ form, errors, busy, saved, pastTitles, onChange, onSearch, onSave }: Props) {
+  const ref = useRef<HTMLFormElement>(null);
   const seconds = estimateSeconds(form);
+  const each = searchesPerSite(form);
+  const remoteOnly = form.remote === "only";
+
+  /** Finish whatever is still being typed, then go if every box is fine. */
+  function finishThen(action: () => void) {
+    const el = document.activeElement;
+    if (el instanceof HTMLInputElement && ref.current?.contains(el)) el.blur();
+    const bad = ref.current?.querySelector<HTMLInputElement>("input:invalid");
+    if (!bad) return action();
+    bad.focus();
+    if (bad.type === "number") bad.reportValidity();
+  }
+
+  // Keeping focus in the box until the click lands stops the page shifting under the pointer.
+  const holdFocus = (e: { preventDefault: () => void }) => e.preventDefault();
 
   return (
-    <form className="search" onSubmit={(e) => { e.preventDefault(); onSearch(); }}>
-      <div className="sentence">
-        <span>Find</span>
-        <span className="title-field">
-          <input id="title" className="blank" type="text" required minLength={2} maxLength={80} autoComplete="off"
-            autoFocus placeholder="any job title" aria-label="Job title"
-            value={form.title} onChange={(e) => set({ title: e.target.value })} />
-          {title.length > 1 && (
-            <button type="button" className="star" aria-pressed={!!mine}
-              aria-label={mine ? `Remove ${title} from saved searches` : `Save ${title} with these filters`}
-              title={mine ? "Saved. Click to remove." : "Save this title and its filters"}
-              onClick={() => (mine ? onUnsave(mine.id) : onSave())}>
-              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 2.7 5.8 6.3.8-4.6 4.4 1.2 6.3L12 17.2l-5.6 3.1L7.6 14 3 9.6l6.3-.8z" /></svg>
-            </button>
-          )}
-        </span>
-        {form.remote === "only" ? <span>jobs,</span> : (
-          <>
-            <span>jobs within</span>
-            <select className="blank" aria-label="Distance" value={form.radius} onChange={(e) => set({ radius: +e.target.value })}>
-              {[5, 10, 25, 50, 100].map((r) => <option key={r} value={r}>{r} miles</option>)}
-            </select>
-            <span>of</span>
-            <CityInput cities={form.cities} onChange={(cities) => set({ cities })} />
-          </>
-        )}
-        <select className="blank" aria-label="Remote jobs" value={form.remote}
-          onChange={(e) => set({ remote: e.target.value as Form["remote"] })}>
-          <option value="yes">plus remote jobs</option>
-          <option value="no">without remote jobs</option>
-          <option value="only">remote only</option>
-        </select>
-      </div>
+    <form ref={ref} className="search" noValidate aria-label="Job search" onSubmit={(e: FormEvent) => { e.preventDefault(); finishThen(onSearch); }}>
+      <div className="search-fields">
+        <TokenInput id="titles" label="Job titles" values={form.titles} max={MAX_TITLES} placeholder="Data Analyst" error={errors.titles}
+          hint={`Press Enter after each one, up to ${MAX_TITLES}`} separator={/[,;]/}
+          parse={(t) => (/[a-z]{2}/i.test(t) && t.trim().length <= 80 ? t.trim().replace(/\s+/g, " ") : null)}
+          invalid="Type a job title, such as Data Analyst."
+          suggest={(q) => pastTitles.filter((t) => t.toLowerCase().includes(q.trim().toLowerCase())).slice(0, 6)}
+          onChange={(titles) => onChange({ titles })} />
 
-      {saved.length > 0 && (
-        <div className="saved" role="group" aria-label="Saved searches">
-          <span>Saved</span>
-          {saved.map((s) => (
-            <span className="chip" key={s.id}>
-              <button type="button" onClick={() => onChange(s.request)}>{s.title}</button>
-              <button type="button" className="remove" aria-label={`Remove ${s.title} from saved searches`} onClick={() => onUnsave(s.id)}>×</button>
-            </span>
-          ))}
-          {changed && <button type="button" className="link" onClick={onSave}>Update filters saved for {mine.title}</button>}
+        <TokenInput id="cities" label="Cities" values={form.cities} max={MAX_CITIES} placeholder="Chicago, IL" error={errors.cities}
+          hint={remoteOnly ? "Not used for remote jobs only" : `Pick from the list as you type, up to ${MAX_CITIES}`} disabled={remoteOnly}
+          separator={/[;]/} parse={parseCity} pickFirst suggest={api.cities}
+          invalid="Pick a city from the list, or type it like Chicago, IL." onChange={(cities) => onChange({ cities })} />
+
+        <div className="pair">
+          <Select label="Distance" value={form.radius} disabled={remoteOnly} onChange={(v) => onChange({ radius: +v })}
+            options={[5, 10, 25, 50, 100].map((r) => [r, `${r} miles`])} />
+          <Select label="Remote jobs" value={form.remote} onChange={(v) => onChange({ remote: v as Form["remote"] })}
+            options={[["yes", "Included"], ["no", "Left out"], ["only", "Remote only"]]} />
         </div>
-      )}
 
-      <div className="filters">
-        <fieldset>
-          <legend>Experience level</legend>
+        <Choices legend="Experience level" columns error={errors.levels}>
           {LEVELS.map(([id, name]) => (
-            <Check key={id} checked={form.levels.includes(id)} onChange={() => set({ levels: toggle(form.levels, id) })}>{name}</Check>
+            <Choice key={id} checked={form.levels.includes(id)} onChange={() => onChange({ levels: toggle(form.levels, id) })}>{name}</Choice>
           ))}
-          <Check checked={form.include_unclear} onChange={() => set({ include_unclear: !form.include_unclear })}>Jobs that don't say</Check>
-        </fieldset>
-        <fieldset>
-          <legend>Where to look</legend>
+          <Choice checked={form.include_unclear} onChange={() => onChange({ include_unclear: !form.include_unclear })}>Not stated</Choice>
+        </Choices>
+
+        <Choices legend="Job sites" error={errors.sites}
+          hint={form.sites.includes("linkedin") ? (each > LINKEDIN_COMFORT
+            ? `LinkedIn often blocks after about ${LINKEDIN_COMFORT} searches, and this needs ${each}.` : "LinkedIn is slower and often blocks searches.") : undefined}>
           {SITES.map(([id, name]) => (
-            <Check key={id} checked={form.sites.includes(id)} onChange={() => set({ sites: toggle(form.sites, id) })}>
-              {name}{id === "linkedin" && <small> slower, often blocked</small>}
-            </Check>
+            <Choice key={id} checked={form.sites.includes(id)} onChange={() => onChange({ sites: toggle(form.sites, id) })}>{name}</Choice>
           ))}
-        </fieldset>
-        <label>Posted
-          <select value={form.posted_within_days} onChange={(e) => set({ posted_within_days: +e.target.value })}>
-            <option value={1}>In the last day</option><option value={3}>In the last 3 days</option>
-            <option value={7}>In the last week</option><option value={14}>In the last 2 weeks</option>
-            <option value={30}>In the last month</option>
-          </select>
-        </label>
-        <label>Job type
-          <select value={form.job_type ?? ""} onChange={(e) => set({ job_type: (e.target.value || null) as Form["job_type"] })}>
-            <option value="">Any type</option><option value="fulltime">Full-time</option><option value="parttime">Part-time</option>
-            <option value="contract">Contract</option><option value="temporary">Temporary</option><option value="internship">Internship</option>
-          </select>
-        </label>
-        <label>Lowest yearly pay
-          <span className="money"><input type="number" inputMode="numeric" min={0} max={1000000} step={1000} placeholder="Any"
-            value={form.min_salary ?? ""} onChange={(e) => set({ min_salary: e.target.value ? Math.round(+e.target.value) : null })} /></span>
-          <small>Jobs with no listed pay still show</small>
-        </label>
-        <label>Match
-          <select value={form.closeness} onChange={(e) => set({ closeness: e.target.value as Form["closeness"] })}>
-            <option value="close">This title only</option><option value="similar">Similar titles</option><option value="broad">Loosely related titles</option>
-          </select>
-        </label>
-        <label>Skip titles containing
-          <WordsInput words={form.exclude_words} onChange={(exclude_words) => set({ exclude_words })} />
-          <small>Separate words with commas</small>
-        </label>
+        </Choices>
+
+        <div className="pair">
+          <Select label="Posted" value={form.posted_within_days} onChange={(v) => onChange({ posted_within_days: +v })}
+            options={[[1, "Last day"], [3, "Last 3 days"], [7, "Last week"], [14, "Last 2 weeks"], [30, "Last month"]]} />
+          <Select label="Job type" value={form.job_type ?? ""} onChange={(v) => onChange({ job_type: (v || null) as Form["job_type"] })}
+            options={[["", "Any type"], ["fulltime", "Full-time"], ["parttime", "Part-time"], ["contract", "Contract"], ["temporary", "Temporary"], ["internship", "Internship"]]} />
+        </div>
+
+        <div className="field">
+          <label htmlFor="pay">Lowest yearly pay</label>
+          <div className="money">
+            <input id="pay" type="number" inputMode="numeric" min={0} max={1000000} step={1} placeholder="Any" aria-describedby="pay-hint"
+              value={form.min_salary ?? ""} onChange={(e) => onChange({ min_salary: e.target.value ? +e.target.value : null })} />
+          </div>
+          <p className="hint" id="pay-hint">Jobs with no listed pay still show</p>
+        </div>
+
+        <Select label="How close the title should be" value={form.closeness} onChange={(v) => onChange({ closeness: v as Form["closeness"] })}
+          options={[["close", "This title only"], ["similar", "Similar titles"], ["broad", "Loosely related titles"]]} />
+
+        <TokenInput id="exclude" label="Skip titles containing" values={form.exclude_words} max={20} placeholder="travel" separator={/[,;]/}
+          hint="Press Enter after each word" invalid="Type a word to skip." parse={(t) => t.trim().slice(0, 40) || null}
+          onChange={(exclude_words) => onChange({ exclude_words })} />
       </div>
 
-      <div className="go">
-        <button type="submit" className="primary" disabled={busy}>{busy ? "Searching" : "Search"}</button>
-        {error ? <p className="error" role="alert">{error}</p>
-          : !busy && seconds > 0 && <p className="hint">Usually takes about {seconds} seconds</p>}
+      <div className="search-foot">
+        {errors.form && <p className="error" role="alert">{errors.form}</p>}
+        <div className="search-buttons">
+          <button type="submit" className="button primary" disabled={busy} onMouseDown={holdFocus}><SearchIcon />{busy ? "Searching" : "Search jobs"}</button>
+          <button type="button" className="button" aria-pressed={saved} onMouseDown={holdFocus} onClick={() => finishThen(onSave)}><SaveIcon />{saved ? "Saved" : "Save"}</button>
+        </div>
+        <p className="hint">{seconds ? `Usually takes ${durationText(seconds)}` : "Add a job title and a city to start"}</p>
       </div>
     </form>
   );
 }
 
-function Check({ checked, onChange, children }: { checked: boolean; onChange: () => void; children: ReactNode }) {
-  return <label className="check"><input type="checkbox" checked={checked} onChange={onChange} /><span>{children}</span></label>;
+function Select({ label, value, options, disabled, onChange }: { label: string; disabled?: boolean; value: string | number; options: [string | number, string][]; onChange: (v: string) => void }) {
+  return (
+    <label className="field">
+      <span className="label">{label}</span>
+      <select value={value} disabled={disabled} onChange={(e) => onChange(e.target.value)}>
+        {options.map(([v, name]) => <option key={v} value={v}>{name}</option>)}
+      </select>
+    </label>
+  );
 }
 
-/** Keeps what you type as is (trailing commas too) and passes on the finished words. */
-function WordsInput({ words, onChange }: { words: string[]; onChange: (w: string[]) => void }) {
-  const split = (s: string) => s.split(",").map((w) => w.trim()).filter(Boolean);
-  return <input key={words.join("|") === "" ? "empty" : "filled"} type="text" placeholder="travel, night shift" defaultValue={words.join(", ")}
-    onBlur={(e) => onChange(split(e.target.value))} />;
+function Choices({ legend, error, hint, columns, children }: { legend: string; columns?: boolean; error?: string; hint?: string; children: ReactNode }) {
+  return (
+    <fieldset className="field">
+      <legend>{legend}</legend>
+      <div className={columns ? "choices columns" : "choices"}>{children}</div>
+      {error ? <p className="error" role="alert">{error}</p> : hint && <p className="hint">{hint}</p>}
+    </fieldset>
+  );
+}
+
+function Choice({ checked, onChange, children }: { checked: boolean; onChange: () => void; children: ReactNode }) {
+  return <label className="choice"><input type="checkbox" checked={checked} onChange={onChange} /><span>{children}</span></label>;
 }

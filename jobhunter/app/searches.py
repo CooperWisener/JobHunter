@@ -7,7 +7,6 @@ import uuid
 from dataclasses import asdict, dataclass, field
 
 from jobhunter.app.store import Store
-from jobhunter.matching import matched_spans
 from jobhunter.models import Job
 from jobhunter.salary import annual_range, salary_text
 from jobhunter.search import Progress, SearchRequest, search_once
@@ -25,7 +24,7 @@ def job_row(job: Job) -> dict:
     link = job.apply_url or job.job_url
     return {
         "id": job.job_id, "match": round(job.match_score), "title": job.title,
-        "marks": matched_spans(job.category, job.title) if job.category else [], "company": job.company,
+        "searched_title": job.category, "company": job.company,
         "location": job.location, "level": job.level, "level_reason": job.level_basis,
         "experience": job.experience_needed,
         "pay": salary_text(job.min_amount, job.max_amount, job.interval, job.currency, job.salary_source),
@@ -68,7 +67,7 @@ class SearchManager:
             result = self._search(run.request, run.progress, run.cancel)
             summary = {"status": "cancelled" if run.cancel.is_set() else "done", "count": len(result.jobs),
                        "found": result.found, "hidden": result.hidden, "problems": run.progress.problems,
-                       "searched": run.progress.searched or run.request.title}
+                       "searched": run.progress.searched or run.request.searched()}
             self.store.add_search(run.id, run.request.model_dump(), summary, [job_row(j) for j in result.jobs])
         except Exception:
             log.exception("Search failed")

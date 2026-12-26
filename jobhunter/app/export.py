@@ -14,7 +14,7 @@ from openpyxl.worksheet.datavalidation import DataValidation
 
 # (header, key in the job row, width in characters)
 COLUMNS = [
-    ("Match %", "match", 9), ("Job Title", "title", 45), ("Company", "company", 28), ("Location", "location", 20),
+    ("Match %", "match", 9), ("Job Title", "title", 45), ("Searched For", "searched_title", 24), ("Company", "company", 28), ("Location", "location", 20),
     ("Level", "level", 17), ("Experience Needed", "experience", 24), ("Why This Level", "level_reason", 34),
     ("Salary Range", "pay", 25), ("Date Posted", "date_posted", 13), ("Date Collected", "date_collected", 14),
     ("Source", "source", 12), ("Apply Link", "link", 11), ("Applied", None, 9),
@@ -78,6 +78,7 @@ def _fill(cell, key: str | None, value) -> None:
         cell.value = value
 
 
-def filename(title: str, day: str, ext: str) -> str:
-    slug = re.sub(r"[^a-z0-9]+", "-", title.lower()).strip("-") or "jobs"
+def filename(titles: list[str], day: str, ext: str) -> str:
+    name = titles[0] + (f" and {len(titles) - 1} more" if len(titles) > 1 else "")
+    slug = re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-") or "jobs"
     return f"{slug}-{day[:10]}.{ext}"

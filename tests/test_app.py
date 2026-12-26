@@ -14,7 +14,7 @@ from jobhunter.app.server import create_app, find_cities
 from jobhunter.search import Progress, SearchRequest, SearchResult, pick_jobs, search_once
 from jobhunter.sources import jobspy_src
 
-FORM = {"title": "Data Analyst", "cities": ["Chicago, IL"]}
+FORM = {"titles": ["Data Analyst"], "cities": ["Chicago, IL"]}
 
 
 # ---------- the search itself, with a fake job site ----------
@@ -61,6 +61,19 @@ def test_one_site_failing_keeps_the_other(fake_site):
     p = Progress()
     res = search_once(SearchRequest(**FORM), p)
     assert len(res.jobs) == 1 and p.problems == {"indeed": "blocked us for now"} and p.done == p.total
+
+
+def test_waiting_to_retry_is_reported(fake_site):
+    p, seen = Progress(), []
+
+    def refuses_once(kw):
+        seen.append(list(p.waiting))
+        if len(seen) == 1:
+            raise RuntimeError("status code 403 (blocked)")
+        return [listing("glassdoor", 1)]
+    fake_site["glassdoor"] = refuses_once
+    res = search_once(SearchRequest(**FORM | {"sites": ["glassdoor"], "remote": "no"}), p)
+    assert seen == [[], ["glassdoor"]] and p.waiting == [] and p.problems == {} and len(res.jobs) == 1
 
 
 def test_cancel_stops_early_and_keeps_what_was_found(fake_site):
@@ -126,7 +139,7 @@ def client(tmp_path):
         progress.total, progress.done = 4, 1
         while not gate.wait(0.01) and not cancel.is_set():
             pass
-        if req.title == "Crash Test":
+        if req.titles == ["Crash Test"]:
             raise RuntimeError("boom")
         return SearchResult([make_job(job_id="a"), make_job("Data Analyst II", job_id="b")], 9, {"duplicate": 7})
 
@@ -160,23 +173,24 @@ def test_cancel_and_failure(client):
     client.wait()
     assert client.get(f"/api/searches/{sid}").json()["status"] == "cancelled"
     client.gate.set()
-    sid = client.post("/api/searches", json=FORM | {"title": "Crash Test"}).json()["id"]
+    sid = client.post("/api/searches", json=FORM | {"titles": ["Crash Test"]}).json()["id"]
     client.wait()
     assert client.get(f"/api/searches/{sid}").json()["status"] == "failed"
     assert client.get("/api/searches/nope").status_code == 404
 
 
-def test_saved_titles(client):
+def test_saved_searches(client):
     client.post("/api/saved", json=FORM)
-    saved = client.post("/api/saved", json=FORM | {"title": "data analyst", "radius": 50}).json()
+    saved = client.post("/api/saved", json=FORM | {"titles": ["data analyst"], "radius": 50}).json()
     assert [(s["title"], s["request"]["radius"]) for s in saved] == [("data analyst", 50)]
     assert client.delete(f"/api/saved/{saved[0]['id']}").json() == []
 
 
 @pytest.mark.parametrize("bad,text", [
-    ({"title": " "}, "title"), ({"title": "!!!"}, "job title"), ({"cities": ["Chicago"]}, "City, ST"),
+    ({"titles": []}, "at least one job title"), ({"titles": ["!!!"]}, "job title"),
+    ({"titles": list("abcdef")}, "job title"), ({"titles": [f"Job {c}{c}" for c in "abcdef"]}, "up to 5 job titles"), ({"cities": ["Chicago"]}, "City, ST"),
     ({"cities": ["Paris, FR"]}, "City, ST"), ({"cities": []}, "at least one city"),
-    ({"cities": ["A1, IL", "B1, IL", "C1, IL", "D1, IL"]}, "cities"), ({"levels": []}, "levels"),
+    ({"cities": [f"{c}1, IL" for c in "ABCDEF"]}, "up to 5 cities"), ({"levels": []}, "levels"),
     ({"sites": ["monster"]}, "sites"), ({"posted_within_days": 400}, "posted within days"),
 ])
 def test_bad_input_gets_a_readable_error(client, bad, text):
@@ -196,3 +210,36 @@ def test_city_lookup():
     assert find_cities("saint paul")[0] == "St. Paul, MN"
     assert find_cities("Portland,or") == ["Portland, OR"]
     assert find_cities("x") == [] and find_cities("zzzz") == []
+
+
+# ---------- several titles in one search ----------
+
+def test_every_title_is_searched_in_every_city(fake_site):
+    fake_site["indeed"] = lambda kw: [listing("indeed", 1), listing("indeed", 2, title="Registered Nurse"),
+                                      listing("indeed", 3, title="Truck Driver")]
+    p = Progress()
+    req = SearchRequest(titles=["Data Anaylst", "Registered Nurse", "data analyst"], sites=["indeed"],
+                        cities=["Chicago, IL", "Madison, WI"])
+    res = search_once(req, p)
+    assert p.searched == ["Data Analyst", "Registered Nurse"]       # spelling fixed, repeat dropped
+    assert (p.total, p.done, len(fake_site["calls"])) == (6, 6, 6)  # 2 titles x (2 cities + remote)
+    assert {(j.title, j.category) for j in res.jobs} == {("Data Analyst", "Data Analyst"),
+                                                         ("Registered Nurse", "Registered Nurse")}
+
+
+def test_level_uses_the_title_each_job_matched():
+    """"Manager" isn't seniority for a Project Manager search, but still is for a Data Analyst one."""
+    req = SearchRequest(titles=["Project Manager", "Data Analyst"], cities=["Chicago, IL"])
+    jobs = pick_jobs([make_job("Project Manager", company="a"), make_job("Data Analyst Manager", company="b")],
+                     req, req.settings()).jobs
+    levels = {j.company: (j.category, j.level) for j in jobs}
+    assert levels["a"] == ("Project Manager", "Unclear")
+    assert levels["b"] == ("Data Analyst", "Senior")
+
+
+def test_download_names_the_searched_title():
+    from jobhunter.app.export import filename
+    assert filename(["Data Analyst"], "2026-12-26T10:00", "csv") == "data-analyst-2026-12-26.csv"
+    assert filename(["Data Analyst", "Nurse", "Cook"], "2026-12-26T10:00", "csv") == "data-analyst-and-2-more-2026-12-26.csv"
+    text = to_csv([job_row(make_job(job_id="a", category="Data Analyst"))]).decode("utf-8-sig")
+    assert "Searched For" in text.splitlines()[0]
