@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState, type FormEvent, type HTMLAttributes, type ReactNode } from "react";
 import { api } from "./api";
 import { ConfirmButton } from "./ConfirmButton";
-import { DownloadIcon, PlusIcon, TrashIcon, UploadIcon } from "./icons";
+import { CheckIcon, DownloadIcon, PlusIcon, TrashIcon, UploadIcon } from "./icons";
 import { fileSize, newDetails, PROFILE_LABELS, tidyProfile } from "./logic";
 import type { Kit, Profile, Resume, School, Work } from "./types";
 
@@ -14,7 +14,7 @@ type TextKey = { [K in keyof Profile]: Profile[K] extends string ? K : never }[k
 export function ProfilePage({ kit, onKit }: Props) {
   const [draft, setDraft] = useState(kit.profile);
   const [saving, setSaving] = useState(false);
-  const [note, setNote] = useState<{ text: string; bad?: boolean }>({ text: "" });
+  const [note, setNote] = useState<{ text: string; bad?: boolean; saved?: boolean }>({ text: "" });
   const [found, setFound] = useState<Partial<Profile> | null>(null);
   const dirty = JSON.stringify(draft) !== JSON.stringify(kit.profile);
 
@@ -26,6 +26,13 @@ export function ProfilePage({ kit, onKit }: Props) {
     return () => removeEventListener("beforeunload", warn);
   }, [dirty]);
 
+  // Long enough to notice, then out of the way so it isn't still there on a later visit.
+  useEffect(() => {
+    if (!note.saved) return;
+    const t = setTimeout(() => setNote({ text: "" }), 6000);
+    return () => clearTimeout(t);
+  }, [note]);
+
   const set = (part: Partial<Profile>) => { setDraft((d) => ({ ...d, ...part })); setNote({ text: "" }); };
 
   async function save(e: FormEvent) {
@@ -36,7 +43,7 @@ export function ProfilePage({ kit, onKit }: Props) {
       const next = await api.saveProfile(tidyProfile(sent));
       onKit(next);
       setDraft((now) => (now === sent ? next.profile : now));
-      setNote({ text: "Profile saved" });
+      setNote({ text: "Profile saved", saved: true });
     } catch (err) {
       setNote({ text: (err as Error).message, bad: true });
     } finally {
@@ -92,12 +99,12 @@ export function ProfilePage({ kit, onKit }: Props) {
 
       <Section title="Common questions" hint="The first two are separate questions. Someone can truthfully answer yes to both.">
         <div className="grid">
-          <YesNo label={PROFILE_LABELS.work_authorized!} value={draft.work_authorized} onChange={(v) => set({ work_authorized: v })} />
-          <YesNo label={PROFILE_LABELS.needs_sponsorship!} value={draft.needs_sponsorship} onChange={(v) => set({ needs_sponsorship: v })} />
+          <Choice options={["Yes", "No"]} label={PROFILE_LABELS.work_authorized!} value={draft.work_authorized} onChange={(v) => set({ work_authorized: v })} />
+          <Choice options={["Yes", "No"]} label={PROFILE_LABELS.needs_sponsorship!} value={draft.needs_sponsorship} onChange={(v) => set({ needs_sponsorship: v })} />
           {text("start_date", { placeholder: "Two weeks after an offer" })}
           {text("pay", { placeholder: "$60,000 to $70,000 a year" })}
-          {text("relocate")}
-          {text("travel")}
+          <Choice options={["Yes", "No", "Maybe"]} label={PROFILE_LABELS.relocate!} value={draft.relocate} onChange={(v) => set({ relocate: v })} />
+          <Choice options={["Yes", "No", "Maybe"]} label={PROFILE_LABELS.travel!} value={draft.travel} onChange={(v) => set({ travel: v })} />
         </div>
       </Section>
 
@@ -148,7 +155,7 @@ export function ProfilePage({ kit, onKit }: Props) {
       </Section>
 
       <div className={dirty || note.text ? "savebar" : "savebar idle"}>
-        <p role="status" className={note.bad ? "error" : "hint"}>{note.text || (dirty ? "You have unsaved changes" : "")}</p>
+        <p role="status" className={note.bad ? "error" : note.saved ? "saved-note" : "hint"}>{note.saved && <CheckIcon />}{note.text || (dirty ? "You have unsaved changes" : "")}</p>
         <button type="submit" className="button primary" disabled={saving || !dirty}>Save profile</button>
       </div>
     </form>
@@ -182,11 +189,11 @@ function Box({ label, value, onChange, hint, rows, wide, type = "text", ...rest 
   );
 }
 
-function YesNo({ label, value, onChange }: { label: string; value: Profile["work_authorized"]; onChange: (v: Profile["work_authorized"]) => void }) {
+function Choice<T extends string>({ label, options, value, onChange }: { label: string; options: T[]; value: T | ""; onChange: (v: T | "") => void }) {
   return (
     <label className="field"><span className="label">{label}</span>
-      <select value={value} onChange={(e) => onChange(e.target.value as Profile["work_authorized"])}>
-        <option value="">Not answered</option><option>Yes</option><option>No</option>
+      <select value={value} onChange={(e) => onChange(e.target.value as T | "")}>
+        <option value="">Not answered</option>{options.map((o) => <option key={o}>{o}</option>)}
       </select></label>
   );
 }

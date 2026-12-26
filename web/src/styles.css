@@ -329,6 +329,8 @@ textarea.box { padding: .5rem .75rem; resize: vertical; field-sizing: content; m
 .found li { padding: .25rem 0; overflow-wrap: anywhere; }
 .check input[type="radio"], .check input[type="checkbox"] { flex: none; }
 .savebar { position: sticky; bottom: 0; display: flex; align-items: center; justify-content: space-between; gap: 1rem; margin: 0 -1rem; padding: 1rem; background: var(--bg); border-top: 1px solid var(--line); }
+.saved-note { display: flex; align-items: center; gap: .5rem; min-height: 2.75rem; padding: 0 1rem; font-weight: 600; color: var(--on-good); background: var(--good); border-radius: 8px; animation: arrive .2s ease-out; }
+@keyframes arrive { from { transform: translateY(.5rem); opacity: 0; } }
 .savebar.idle { position: static; border: 0; }
 
 @media (max-width: 1023px) {

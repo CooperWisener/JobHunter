@@ -80,7 +80,7 @@ export interface Profile {
   linkedin: string; github: string; website: string; skills: string;
   work: Work[]; education: School[];
   work_authorized: "" | "Yes" | "No"; needs_sponsorship: "" | "Yes" | "No";
-  start_date: string; pay: string; relocate: string; travel: string;
+  start_date: string; pay: string; relocate: "" | "Yes" | "No" | "Maybe"; travel: "" | "Yes" | "No" | "Maybe";
   answers: Answer[]; cover_letter: string;
 }
 

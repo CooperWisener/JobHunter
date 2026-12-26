@@ -137,6 +137,11 @@ def test_social_security_numbers_are_refused_and_not_logged(client, form, caplog
     assert client.put("/api/profile", json={"phone": "312-555-0142", "zip": "60601-1234"}).status_code == 200
 
 
+def test_relocate_and_travel_take_yes_no_or_maybe(client):
+    for value, code in (("Yes", 200), ("No", 200), ("Maybe", 200), ("", 200), ("Up to 25%", 422)):
+        assert client.put("/api/profile", json={"relocate": value, "travel": value}).status_code == code
+
+
 def test_safe_names():
     assert [safe_name(n, "pdf") for n in ("C:\\x\\My CV (2026).docx", "con", "..", "Zoë's CV.pdf")] == [
         "My CV (2026).pdf", "Resume con.pdf", "Resume.pdf", "Zoës CV.pdf"]

@@ -23,6 +23,7 @@ _SSN_QUESTION = re.compile(r"social security|\bssn\b", re.I)
 Line = Annotated[str, StringConstraints(strip_whitespace=True, max_length=300)]
 Text = Annotated[str, StringConstraints(max_length=10_000)]
 YesNo = Literal["", "Yes", "No"]
+YesNoMaybe = Literal["", "Yes", "No", "Maybe"]
 
 
 class Work(BaseModel):
@@ -69,8 +70,8 @@ class Profile(BaseModel):
     needs_sponsorship: YesNo = ""
     start_date: Line = ""
     pay: Line = ""
-    relocate: Line = ""
-    travel: Line = ""
+    relocate: YesNoMaybe = ""
+    travel: YesNoMaybe = ""
     answers: list[Answer] = []
     cover_letter: Text = ""
 
