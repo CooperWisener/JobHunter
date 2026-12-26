@@ -53,7 +53,7 @@ The JobHunter extension fills in application forms from your profile, in Chrome,
 
 1. Open JobHunter in a tab, click the extension, then **Copy my profile**. You do this once. Later changes are picked up whenever JobHunter is open.
 2. On an application page, click the extension, then **Fill this page**. To try it safely first, start JobHunter and open http://127.0.0.1:8765/practice.html.
-3. Boxes with a solid green outline were filled in. Boxes with a dashed yellow outline need you.
+3. A small checkbox appears beside each field. It's ticked while the field is full, whether the extension or you filled it, and empty while it isn't. The extension also lists what it filled in and what needs you.
 4. Check everything and submit it yourself. If the job is still open in JobHunter, the extension also offers **Mark as applied**.
 
 **What to expect**

@@ -1,8 +1,8 @@
 // Runs in the application page after you click "Fill this page". It fills empty boxes from your saved profile and
-// outlines them. It never changes a box that already has something in it, ticks a checkbox, or submits a form.
+// puts a small checkbox beside each field, ticked while the field is full. It never changes a box that already has something in it, ticks a checkbox, or submits a form.
 globalThis.JobHunterFill = (() => {
   const M = globalThis.JobHunterMatch;
-  const ID = "data-jobhunter-id", MARK = "data-jobhunter";
+  const ID = "data-jobhunter-id";
   const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   const squash = (s) => (s ?? "").replace(/[*✱]/g, " ").replace(/\s+/g, " ").trim();
 
@@ -148,6 +148,9 @@ globalThis.JobHunterFill = (() => {
   const long = (o) => squash(text(wordsFor(o))).length > 24;       // "I agree" or "Yes" says too little on its own
   /** Checkboxes that answer one question, such as a Yes box beside a No box. */
   function together(el, all) {
+    const set = el.closest("fieldset,[role=group]");
+    const list = all.filter((o) => o.type === "checkbox" && ((el.name && o.name === el.name && o.form === el.form) || (set && o.closest("fieldset,[role=group]") === set)));
+    if (list.length > 1 && !list.some((o) => o.required)) return list;       // each required one is a question of its own
     if (long(el)) return [el];
     const boxes = all.filter((o) => o.type === "checkbox"), words = boxes.map(wordsFor).filter(Boolean);
     let n = el.parentElement;
@@ -169,66 +172,164 @@ globalThis.JobHunterFill = (() => {
         const labels = group.map((o) => o.closest("label") ?? o.labels?.[0]).filter(Boolean);
         if (![...labels, ...group].some(shown)) continue;
         let box = el.parentElement;
-        while (box && !group.every((o) => box.contains(o))) box = box.parentElement;
+        while (box && ![...group, ...labels].every((o) => box.contains(o))) box = box.parentElement;
         const set = el.closest("fieldset,[role=radiogroup],[role=group]");
-        const label = kind === "checkbox" ? (long(el) || (group.length === 1 && !/^(i )?(agree|accept|acknowledge|confirm|yes|no)\b/i.test(squash(text(labels[0])))) ? text(labels[0]) : around(el, labels))
+        const label = kind === "checkbox" ? ((group.length === 1 && long(el)) || (group.length === 1 && !/^(i )?(agree|accept|acknowledge|confirm|yes|no)\b/i.test(squash(text(labels[0])))) ? text(labels[0]) : around(el, labels))
           : [set && byIds(set, "aria-labelledby"), text(set?.querySelector("legend"))].find((t) => squash(t)) ?? around(el, labels);
-        add({ el, kind, group, label, box, options: group.map((o) => text(o.closest("label") ?? o.labels?.[0]) || o.value), done: group.some((o) => o.checked) });
+        add({ el, kind, group, label, box, options: group.map((o) => text(o.closest("label") ?? o.labels?.[0]) || o.value) });
       } else if (kind === "button") {
         // Ashby shows Yes and No as a pair of buttons.
         const pair = [...(el.parentElement?.children ?? [])].filter((b) => b.tagName === "BUTTON" && /^(yes|no)$/i.test(b.textContent.trim()));
         if (pair.length !== 2 || !pair.includes(el)) continue;
         [...pair, ...el.parentElement.querySelectorAll("input")].forEach((b) => seen.add(b));
         if (!shown(el)) continue;
-        add({ el, kind: "pair", group: pair, label: around(el), box: el.parentElement, options: pair.map((b) => b.textContent),
-          done: pair.some((b) => b.getAttribute("aria-pressed") === "true" || /(^|[_-])(active|selected)/i.test(b.className)) });
+        add({ el, kind: "pair", group: pair, label: around(el), box: el.parentElement, options: pair.map((b) => b.textContent) });
       } else if (kind === "file") {
         const own = [el.id, el.name, byIds(el, "aria-labelledby"), ...[...(el.labels ?? [])].map((l) => text(l))].join(" ");
         const near = around(el);
         const resume = !/cover/i.test(own) && (/resume|\bcv\b/i.test(own) || (/resume|\bcv\b/i.test(near.slice(0, 60)) && !/auto-?\s?fill|cover/i.test(near)));
         let box = el;
         while (box.parentElement && !shown(box)) box = box.parentElement;
-        if (resume) add({ el, kind, box, label: "Resume *", done: el.files.length > 0 });
+        // The part of the page that stays put when the site swaps the upload button for a progress bar or the file's name.
+        let home = box;
+        for (let n = box.parentElement, i = 0; n && n !== document.body && i < 5 && n.querySelectorAll("input:not([type=hidden]),select,textarea").length <= 1; n = n.parentElement, i++) home = n;
+        if (resume) add({ el, kind, box, home, label: "Resume *" });
+        else if (!/auto-?\s?fill/i.test(near)) add({ el, kind, box, home, label: near, other: true });        // marked, but never filled in
       } else if (!["submit", "reset", "image", "hidden", "password", "search", "range", "color"].includes(kind) && (shown(el) || (el.getAttribute("role") === "combobox" && shown(el.closest("[class*=control]") ?? el)))) {
         const menu = el.tagName === "INPUT" && (el.getAttribute("role") === "combobox" || el.getAttribute("aria-autocomplete") === "list" || el.matches(".location-input"));
         const wrap = menu && el.closest("[class*=control]");
-        add({ el, kind: menu ? "menu" : kind, box: wrap || el, label: labelOf(el),
-          done: kind === "select" ? !!el.value && el.selectedIndex > 0 : !!el.value || !!(wrap && chosen(el)) });
+        add({ el, kind: menu ? "menu" : kind, box: wrap || el, label: labelOf(el) });
       }
     }
     return found;
   }
 
-  // ---------- outlines ----------
+  // ---------- is a field full? ----------
 
-  function style() {
-    if (document.getElementById("jobhunter-style")) return;
-    const s = Object.assign(document.createElement("style"), { id: "jobhunter-style" });
-    const at = (state) => `[${MARK}="${state}"]`.repeat(3);      // repeated to win over the site's own outline rules
-    s.textContent = `${at("filled")}{outline:3px solid #15803d!important;outline-offset:2px!important}${at("check")}{outline:3px dashed #ca8a04!important;outline-offset:2px!important}`;
-    document.head.append(s);
+  const PLACEHOLDER = /^(select|choose|pick|please|no answer|none selected|click here)\b|^\W*$/i;
+  const FILE_NAME = /[\w)]\.(pdf|docx?|rtf|txt|odt|pages)\b/i;
+  /** Whether a field has an answer right now, whoever put it there. */
+  function full({ el, kind, group, home }) {
+    if (kind === "radio" || kind === "checkbox") return group.some((o) => o.checked);
+    if (kind === "pair") return group.some((b) => b.getAttribute("aria-pressed") === "true" || /(^|[_-])(active|selected)/i.test(b.className));
+    // Some sites swap the upload box for the file's name.
+    if (kind === "file") return (el.isConnected && el.files.length > 0) || FILE_NAME.test(text(home));
+    if (kind === "select") { const o = el.selectedOptions[0]; return !!o && !!el.value && !o.disabled && !PLACEHOLDER.test(squash(o.text)); }
+    if (kind === "menu" && el.closest("[class*=control]")) return !!chosen(el);
+    return !!el.value.trim();
   }
-  function mark(box, state) {
-    box.setAttribute(MARK, state);
-    if (state !== "check") return;
-    const clear = () => { box.removeAttribute(MARK); ["input", "change"].forEach((t) => box.removeEventListener(t, clear)); };
-    ["input", "change"].forEach((t) => box.addEventListener(t, clear));
-    if (box.querySelector("button")) box.addEventListener("click", clear, { once: true });
+
+  // ---------- a small checkbox beside each field: ticked when the field is full, empty when it isn't ----------
+
+  const HOST = "jobhunter-marks", SIZE = 16, GAP = 6;
+  function newMark() {
+    const i = document.createElement("i");
+    i.style.cssText = `position:absolute;box-sizing:border-box;width:${SIZE}px;height:${SIZE}px;border:1.5px solid;border-radius:4px`;
+    const NS = "http://www.w3.org/2000/svg", svg = document.createElementNS(NS, "svg"), tick = document.createElementNS(NS, "path");
+    svg.setAttribute("viewBox", "0 0 13 13");
+    tick.setAttribute("d", "M2.5 6.8 5.3 9.5 10.5 3.8");
+    for (const [k, v] of Object.entries({ fill: "none", stroke: "#fff", "stroke-width": "2", "stroke-linecap": "round", "stroke-linejoin": "round" })) tick.setAttribute(k, v);
+    svg.style.cssText = "display:block;width:13px;height:13px";
+    svg.append(tick);
+    i.append(svg);
+    return i;
+  }
+  function tickMark(i, on) {
+    i.dataset.full = on;
+    i.style.borderColor = on ? "#15803d" : "#64748b";
+    i.style.background = on ? "#15803d" : "#fff";
+    i.firstChild.style.visibility = on ? "visible" : "hidden";
+  }
+
+  /** Draws the marks in a layer of their own, so the form itself isn't changed, and keeps them up to date. */
+  function track() {
+    document.getElementById(HOST)?.remove();         // any earlier tracker stops when its layer is gone
+    const host = Object.assign(document.createElement("div"), { id: HOST });
+    host.setAttribute("aria-hidden", "true");
+    host.style.cssText = "all:initial;position:absolute;top:0;left:0;width:0;height:0;z-index:2147483646;pointer-events:none";
+    const layer = host.attachShadow({ mode: "closed" });
+    document.documentElement.append(host);
+
+    const marks = new Map();        // field -> { q, i }
+    let stale = true, scanned = 0;
+    const changes = new MutationObserver(() => { stale = true; });
+    changes.observe(document.body, { childList: true, subtree: true });
+
+    function scan() {
+      stale = false;
+      scanned = Date.now();
+      const now = new Map(questions().map((q) => [q.el, q]));
+      for (const [el, m] of marks) {
+        if (now.has(el)) continue;
+        // An upload in progress or done: keep its mark until the upload button is back.
+        const { kind, home } = m.q;
+        if (kind === "file" && home.isConnected && ![...now.values()].some((q) => q.kind === "file" && home.contains(q.el))) { m.q.box = home; continue; }
+        m.i.remove();
+        marks.delete(el);
+      }
+      for (const [el, q] of now) {
+        const m = marks.get(el);
+        if (m) m.q = q;
+        else { const i = newMark(); layer.append(i); marks.set(el, { q, i }); }
+      }
+    }
+
+    function draw() {
+      const from = host.getBoundingClientRect(), wide = document.documentElement.clientWidth;
+      const all = [...marks.values()].map((m) => ({ ...m, r: (m.q.box ?? m.q.el).getBoundingClientRect() }));
+      for (const { q, i, r } of all) {
+        const box = q.box ?? q.el, x = r.left + r.width / 2, y = r.top + r.height / 2;
+        let show = r.width > 4 && r.height > 4;
+        if (show && x >= 0 && x < wide && y >= 0 && y < innerHeight) {        // covered by a menu bar or pop-up, or scrolled out of its panel
+          const top = document.elementFromPoint(x, y);
+          show = !top || top.contains(box) || !!box.parentElement?.contains(top);
+        }
+        i.style.display = show ? "" : "none";
+        if (!show) continue;
+        let left = r.right + GAP, up = r.height > 64 ? r.top + 8 : y - SIZE / 2;
+        const taken = all.some((o) => o.i !== i && o.r.width > 4 && o.r.left < left + SIZE && o.r.right > left && o.r.top < up + SIZE && o.r.bottom > up);
+        if (taken || left + SIZE > wide) { left = Math.min(r.right - SIZE / 2, wide - SIZE - 1); up = r.top - SIZE / 2; }      // no room beside it, so use the corner
+        i.style.left = `${left - from.left}px`;
+        i.style.top = `${up - from.top}px`;
+        tickMark(i, full(q));
+      }
+    }
+
+    // Checked on a timer as well as on events, because drop-downs built from scratch don't announce changes.
+    function update() {
+      if (!host.isConnected) return stop();
+      if (document.hidden) return;
+      if (stale && Date.now() - scanned > 600) scan();
+      draw();
+    }
+    const soon = () => requestAnimationFrame(update);
+    const EVENTS = ["input", "change", "click", "scroll"];
+    const timer = setInterval(update, 300);
+    function stop() {
+      clearInterval(timer);
+      changes.disconnect();
+      EVENTS.forEach((t) => removeEventListener(t, soon, true));
+      removeEventListener("resize", soon);
+      host.remove();
+    }
+    EVENTS.forEach((t) => addEventListener(t, soon, { capture: true, passive: true }));
+    addEventListener("resize", soon);
+    scan();
+    draw();
   }
 
   /** Fill what we can. Returns one line per question that was filled or still needs the person. */
   async function fill(profile, resume) {
-    style();
     const out = [], back = document.activeElement, y = scrollY, headings = selfIdHeadings();
     const stop = Date.now() + 12000;       // lists that never load mustn't hold up the rest of the form
     let n = document.querySelectorAll(`[${ID}]`).length;
     const note = (q, state, why = "") => {
-      mark(q.box ?? q.el, state);
       if (!q.el.hasAttribute(ID)) q.el.setAttribute(ID, `${++n}`);
       out.push({ id: q.el.getAttribute(ID), label: squash(q.label).slice(0, 140) || "A box with no label", state, why });
     };
+    track();
     for (const q of questions().sort((a, b) => (a.kind === "file") - (b.kind === "file"))) {   // resume last
-      if (q.done) continue;
+      if (q.other || (full(q) && !(q.kind === "select" && q.el.selectedIndex === 0)) || (q.kind === "menu" && q.el.value)) continue;
       const must = required(q.el, q.label);
       try {
         if (q.kind === "file") {
@@ -266,7 +367,9 @@ globalThis.JobHunterFill = (() => {
   function show(id) {
     const el = document.querySelector(`[${ID}="${CSS.escape(id)}"]`);
     if (!el) return;
-    (shown(el) ? el : el.closest(`[${MARK}]`) ?? el.parentElement).scrollIntoView({ block: "center" });
+    let seen = el;
+    while (!shown(seen) && seen.parentElement) seen = seen.parentElement;
+    seen.scrollIntoView({ block: "center" });
     el.focus({ preventScroll: true });
   }
 
