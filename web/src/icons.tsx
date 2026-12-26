@@ -16,3 +16,6 @@ export const TrashIcon = icon(<path d="M4 7h16M9 7V4h6v3M6.5 7l1 13h9l1-13" />);
 export const LinkIcon = icon(<path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5" />);
 export const PrevIcon = icon(<path d="m15 5-7 7 7 7" />);
 export const NextIcon = icon(<path d="m9 5 7 7-7 7" />);
+export const PersonIcon = icon(<><circle cx="12" cy="8" r="4" /><path d="M4.5 20.5a7.5 7.5 0 0 1 15 0" /></>);
+export const PlusIcon = icon(<path d="M12 5v14M5 12h14" />);
+export const UploadIcon = icon(<path d="M12 15V3M7 8l5-5 5 5M4 20h16" />);

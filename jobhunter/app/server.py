@@ -5,23 +5,30 @@ import json
 from functools import lru_cache
 from pathlib import Path
 from typing import Literal
-from urllib.parse import urlsplit
 
 from fastapi import FastAPI, HTTPException, Request, Response
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import JSONResponse
+from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
+from starlette.concurrency import run_in_threadpool
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from jobhunter.app.export import filename, to_csv, to_xlsx
+from jobhunter.app.profile import MAX_RESUME_BYTES, BadResume, Profile, read_resume, resume_type, suggest_from_resume
 from jobhunter.app.searches import Busy, SearchManager
-from jobhunter.app.store import Store
+from jobhunter.app.store import MAX_RESUMES, Store
 from jobhunter.search import SearchRequest, search_once
 
 ROOT = Path(__file__).resolve().parents[2]
 STATIC = Path(__file__).parent / "static"
 LOCAL = ("127.0.0.1", "localhost")
+HEADERS = {
+    "Content-Security-Policy": "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; "
+                               "object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'",
+    "X-Frame-Options": "DENY",
+    "X-Content-Type-Options": "nosniff",
+}
 XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 
 
@@ -50,12 +57,19 @@ def create_app(db_path: str | Path = ROOT / "data/app.db", search=search_once) -
     app.state.searches = searches
 
     @app.middleware("http")
-    async def same_computer_only(request: Request, call_next):
-        # Another website open in the same browser could send requests here. Refuse them.
-        origin = request.headers.get("origin")
-        if origin is not None and urlsplit(origin).hostname not in LOCAL:
-            return JSONResponse({"error": "Requests from other websites aren't allowed."}, status_code=403)
-        return await call_next(request)
+    async def own_page_only(request: Request, call_next):
+        # Other websites, and other programs' pages on this computer, share the browser with this app.
+        # Only this app's own page may use the API, because it can return a resume.
+        origin, api = request.headers.get("origin"), request.url.path.startswith("/api/")
+        elsewhere = request.headers.get("sec-fetch-site") in ("cross-site", "same-site")
+        if (origin is not None and origin != f"http://{request.headers.get('host')}") or (api and elsewhere):
+            response = JSONResponse({"error": "Requests from other websites aren't allowed."}, status_code=403)
+        else:
+            response = await call_next(request)
+        response.headers.update(HEADERS)
+        if api:
+            response.headers["Cache-Control"] = "no-store"
+        return response
 
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=list(LOCAL))
 
@@ -118,6 +132,59 @@ def create_app(db_path: str | Path = ROOT / "data/app.db", search=search_once) -
     def unsave(saved_id: int) -> list[dict]:
         store.delete_saved(saved_id)
         return store.saved()
+
+    def my_profile(**extra) -> dict:
+        return {"profile": Profile(**store.profile()).model_dump(), "resumes": store.resumes(), **extra}
+
+    @app.get("/api/profile")
+    def profile() -> dict:
+        return my_profile()
+
+    @app.put("/api/profile")
+    def save_profile(req: Profile) -> dict:
+        store.save_profile(req.model_dump())
+        return my_profile()
+
+    @app.delete("/api/profile")
+    def delete_profile() -> dict:
+        store.delete_profile()
+        return my_profile()
+
+    @app.post("/api/resumes", status_code=201)
+    async def add_resume(request: Request, name: str = "Resume") -> dict:
+        data = bytearray()
+        async for chunk in request.stream():
+            data += chunk
+            if len(data) > MAX_RESUME_BYTES:
+                break       # resume_type explains the limit
+        return await run_in_threadpool(_keep_resume, name, bytes(data))
+
+    def _keep_resume(name: str, data: bytes) -> dict:
+        try:
+            kind = resume_type(data)
+        except BadResume as e:
+            raise HTTPException(422, str(e)) from None
+        if store.add_resume(name, kind, data) is None:
+            raise HTTPException(409, f"You can keep {MAX_RESUMES} resumes. Remove one first.")
+        text, links = read_resume(data, kind)
+        return my_profile(suggested=suggest_from_resume(text, links), readable=bool(text.strip()))
+
+    @app.get("/api/resumes/{resume_id}")
+    def get_resume(resume_id: str) -> Response:
+        found = next((r for r in store.resumes() if r["id"] == resume_id), None)
+        if not found or not Path(found["path"]).is_file():
+            raise HTTPException(404, "That resume is no longer here. Upload it again.")
+        return FileResponse(found["path"], filename=found["name"], media_type="application/octet-stream")
+
+    @app.post("/api/resumes/{resume_id}/default")
+    def default_resume(resume_id: str) -> dict:
+        store.set_default_resume(resume_id)
+        return my_profile()
+
+    @app.delete("/api/resumes/{resume_id}")
+    def delete_resume(resume_id: str) -> dict:
+        store.delete_resume(resume_id)
+        return my_profile()
 
     if STATIC.is_dir():
         app.mount("/", StaticFiles(directory=STATIC, html=True))

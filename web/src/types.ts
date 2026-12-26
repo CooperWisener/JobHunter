@@ -65,3 +65,23 @@ export interface Saved {
   id: number;
   request: SearchForm;
 }
+
+export interface Work { employer: string; title: string; location: string; start: string; end: string; description: string }
+export interface School { school: string; degree: string; subject: string; start: string; end: string }
+export interface Answer { question: string; answer: string }
+
+/** Same fields as Profile in jobhunter/app/profile.py. */
+export interface Profile {
+  first_name: string; last_name: string; preferred_name: string; email: string; phone: string;
+  street: string; city: string; state: string; zip: string; country: string;
+  linkedin: string; github: string; website: string; skills: string;
+  work: Work[]; education: School[];
+  work_authorized: "" | "Yes" | "No"; needs_sponsorship: "" | "Yes" | "No";
+  start_date: string; pay: string; relocate: string; travel: string;
+  answers: Answer[]; cover_letter: string;
+}
+
+export interface Resume { id: string; name: string; size: number; added_at: string; is_default: boolean; path: string }
+
+/** Everything needed to apply: the person's details and their resumes. */
+export interface Kit { profile: Profile; resumes: Resume[] }

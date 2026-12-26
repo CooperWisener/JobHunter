@@ -1,29 +1,39 @@
-"""Saved searches and recent searches, kept in data/app.db on this computer."""
+"""Saved and recent searches, and the application profile. Kept in data/app.db on this computer,
+with resume files beside it in data/resumes."""
 from __future__ import annotations
 
 import json
+import re
+import shutil
 import sqlite3
+import uuid
 from contextlib import closing
 from datetime import datetime
 from pathlib import Path
 
 KEEP_SEARCHES = 20
+MAX_RESUMES = 5
 
 
 class Store:
     def __init__(self, path: str | Path) -> None:
         self.path = Path(path)
         self.path.parent.mkdir(parents=True, exist_ok=True)
+        self.resume_dir = (self.path.parent / "resumes").resolve()
         with closing(self._open()) as db, db:
             db.execute("CREATE TABLE IF NOT EXISTS saved ("
                        " id INTEGER PRIMARY KEY, title TEXT UNIQUE COLLATE NOCASE, request TEXT, saved_at TEXT)")
             db.execute("CREATE TABLE IF NOT EXISTS searches ("
                        " id TEXT PRIMARY KEY, request TEXT, finished_at TEXT, summary TEXT, jobs TEXT)")
+            db.execute("CREATE TABLE IF NOT EXISTS profile (id INTEGER PRIMARY KEY CHECK (id = 1), data TEXT)")
+            db.execute("CREATE TABLE IF NOT EXISTS resumes ("
+                       " id TEXT PRIMARY KEY, name TEXT, size INTEGER, added_at TEXT, is_default INTEGER)")
 
     def _open(self) -> sqlite3.Connection:
         # A connection per call: requests and searches run on different threads.
         db = sqlite3.connect(self.path, timeout=10)
         db.row_factory = sqlite3.Row
+        db.execute("PRAGMA secure_delete = ON")      # deleted details are overwritten, not just unlinked
         return db
 
     def saved(self) -> list[dict]:
@@ -60,6 +70,70 @@ class Store:
             r = db.execute("SELECT * FROM searches WHERE id = ?", (search_id,)).fetchone()
         return r and {"id": r["id"], "request": json.loads(r["request"]), "finished_at": r["finished_at"],
                       **json.loads(r["summary"]), "jobs": json.loads(r["jobs"])}
+
+
+    # ---------- application profile ----------
+
+    def profile(self) -> dict:
+        with closing(self._open()) as db:
+            r = db.execute("SELECT data FROM profile").fetchone()
+        return json.loads(r["data"]) if r else {}
+
+    def save_profile(self, data: dict) -> None:
+        with closing(self._open()) as db, db:
+            db.execute("INSERT INTO profile VALUES (1, ?) ON CONFLICT(id) DO UPDATE SET data = excluded.data",
+                       (json.dumps(data),))
+
+    def delete_profile(self) -> None:
+        """Remove the details and every resume, including the files."""
+        if self.resume_dir.is_dir():
+            shutil.rmtree(self.resume_dir)
+        with closing(self._open()) as db, db:
+            db.execute("DELETE FROM profile")
+            db.execute("DELETE FROM resumes")
+
+    def resumes(self) -> list[dict]:
+        with closing(self._open()) as db:
+            rows = db.execute("SELECT * FROM resumes ORDER BY is_default DESC, rowid").fetchall()
+        return [{"id": r["id"], "name": r["name"], "size": r["size"], "added_at": r["added_at"],
+                 "is_default": bool(r["is_default"]), "path": str(self.resume_dir / r["id"] / r["name"])} for r in rows]
+
+    def add_resume(self, name: str, kind: str, data: bytes) -> str | None:
+        """Keep a resume under its own name (employers see it) in a folder of its own. None if there are too many."""
+        have = len(self.resumes())
+        if have >= MAX_RESUMES:
+            return None
+        resume_id, name = uuid.uuid4().hex[:12], safe_name(name, kind)
+        folder = self.resume_dir / resume_id
+        folder.mkdir(parents=True)
+        (folder / name).write_bytes(data)
+        with closing(self._open()) as db, db:
+            db.execute("INSERT INTO resumes VALUES (?, ?, ?, ?, ?)", (resume_id, name, len(data), _now(), have == 0))
+        return resume_id
+
+    def set_default_resume(self, resume_id: str) -> None:
+        with closing(self._open()) as db, db:
+            if db.execute("SELECT 1 FROM resumes WHERE id = ?", (resume_id,)).fetchone():
+                db.execute("UPDATE resumes SET is_default = (id = ?)", (resume_id,))
+
+    def delete_resume(self, resume_id: str) -> None:
+        found = next((r for r in self.resumes() if r["id"] == resume_id), None)
+        if not found:
+            return
+        shutil.rmtree(Path(found["path"]).parent, ignore_errors=False)
+        with closing(self._open()) as db, db:
+            db.execute("DELETE FROM resumes WHERE id = ?", (resume_id,))
+        if found["is_default"] and (left := self.resumes()):
+            self.set_default_resume(left[0]["id"])
+
+
+def safe_name(name: str, kind: str) -> str:
+    """A file name that is safe on any computer, with the ending that matches what's inside."""
+    stem = re.split(r"[\\/]", name)[-1].rsplit(".", 1)[0]
+    stem = re.sub(r"[^\w ()-]+", "", stem).strip()[:80].strip() or "Resume"
+    if re.fullmatch(r"(?i)con|prn|aux|nul|com\d|lpt\d", stem):
+        stem = f"Resume {stem}"
+    return f"{stem}.{kind}"
 
 
 def _now() -> str:

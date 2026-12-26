@@ -1,4 +1,4 @@
-import type { Finished, Running, Saved, SearchForm, Summary } from "./types";
+import type { Finished, Kit, Profile, Running, Saved, SearchForm, Summary } from "./types";
 
 export class ApiError extends Error {
   constructor(message: string, readonly status: number, readonly field?: string) {
@@ -11,8 +11,8 @@ async function send(path: string, method = "GET", body?: unknown): Promise<Respo
   try {
     res = await fetch(`/api${path}`, {
       method,
-      headers: body === undefined ? undefined : { "Content-Type": "application/json" },
-      body: body === undefined ? undefined : JSON.stringify(body),
+      headers: body === undefined || body instanceof Blob ? undefined : { "Content-Type": "application/json" },
+      body: body === undefined || body instanceof Blob ? body : JSON.stringify(body),
     });
   } catch {
     throw new ApiError("JobHunter has stopped. Start it again, then reload this page.", 0);
@@ -35,6 +35,13 @@ export const api = {
   saved: () => json<Saved[]>("/saved"),
   save: (form: SearchForm) => json<Saved[]>("/saved", "POST", form),
   unsave: (id: number) => json<Saved[]>(`/saved/${id}`, "DELETE"),
+  profile: () => json<Kit>("/profile"),
+  saveProfile: (p: Profile) => json<Kit>("/profile", "PUT", p),
+  deleteProfile: () => json<Kit>("/profile", "DELETE"),
+  addResume: (f: File) => json<Kit & { suggested: Partial<Profile>; readable: boolean }>(`/resumes?name=${encodeURIComponent(f.name)}`, "POST", f),
+  defaultResume: (id: string) => json<Kit>(`/resumes/${id}/default`, "POST"),
+  removeResume: (id: string) => json<Kit>(`/resumes/${id}`, "DELETE"),
+  resumeUrl: (id: string) => `/api/resumes/${id}`,
   async download(id: string, format: "xlsx" | "csv", ids: string[] | null) {
     const res = await send(`/searches/${id}/export`, "POST", { format, ids });
     const name = /filename="(.+?)"/.exec(res.headers.get("Content-Disposition") ?? "")?.[1] ?? `jobs.${format}`;

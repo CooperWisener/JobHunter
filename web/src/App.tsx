@@ -1,15 +1,18 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api, ApiError } from "./api";
-import { HistoryIcon, SearchIcon } from "./icons";
+import { HistoryIcon, PersonIcon, PrevIcon, SearchIcon } from "./icons";
 import { Library } from "./Library";
 import { BLANK, listText, siteName } from "./logic";
+import { ProfilePage } from "./ProfilePage";
 import { Results } from "./Results";
 import { SearchForm, type FormErrors } from "./SearchForm";
 import { ThemeToggle } from "./ThemeToggle";
-import type { Finished, Running, Saved, SearchForm as Form, Summary } from "./types";
+import type { Finished, Kit, Running, Saved, SearchForm as Form, Summary } from "./types";
 
 const isFinished = (s: Finished | Running): s is Finished => s.status === "done" || s.status === "cancelled";
 const idFromUrl = () => /^#\/search\/(\w+)$/.exec(location.hash)?.[1] ?? null;
+type Page = "search" | "profile";
+const pageFromUrl = (): Page => (location.hash === "#/profile" ? "profile" : "search");
 const sameTitles = (a: string[], b: string[]) => a.join("\n").toLowerCase() === b.join("\n").toLowerCase();
 
 export function App() {
@@ -20,6 +23,9 @@ export function App() {
   const [running, setRunning] = useState<Running | null>(null);
   const [results, setResults] = useState<Finished | null>(null);
   const [starting, setStarting] = useState(false);
+  const [page, setPage] = useState<Page>(pageFromUrl);
+  const [kit, setKit] = useState<Kit | null>(null);
+  const [kitError, setKitError] = useState("");
   const latest = useRef(form); // up to date even between renders, e.g. when leaving a box and pressing Search in one click
   const watching = useRef<string | null>(null);
   const focusResults = useRef(false);
@@ -36,7 +42,7 @@ export function App() {
   /** Show a search: follow it while it runs, then show its jobs. */
   const show = useCallback(async (id: string, fillForm: boolean, focus = true) => {
     watching.current = id;
-    if (idFromUrl() !== id) history.pushState(null, "", `#/search/${id}`);
+    if (pageFromUrl() === "search" && idFromUrl() !== id) history.pushState(null, "", `#/search/${id}`);
     let first = true, misses = 0;
     while (watching.current === id) {
       try {
@@ -68,6 +74,7 @@ export function App() {
 
   useEffect(() => {
     api.saved().then(setSaved).catch(fail);
+    api.profile().then(setKit).catch((e: Error) => setKitError(e.message));
     refreshRecent().then((r) => {
       const id = r.running ?? idFromUrl();
       if (id) void show(id, true, false);
@@ -76,16 +83,25 @@ export function App() {
     return () => { watching.current = null; };
   }, [fail, fill, refreshRecent, show]);
 
-  // The browser's Back and Forward buttons move between results and the start page.
+  // Links in the app, and the browser's Back and Forward buttons, move between results, the start page and the other pages.
   useEffect(() => {
     const onMove = () => {
-      if (running) return;
+      setPage(pageFromUrl());
       const id = idFromUrl();
+      if (pageFromUrl() !== "search" || running || (id && id === results?.id)) return;
       if (id) void show(id, true); else { watching.current = null; setResults(null); }
     };
     addEventListener("popstate", onMove);
     return () => removeEventListener("popstate", onMove);
-  }, [running, show]);
+  }, [running, results, show]);
+
+  const firstPage = useRef(true);
+  useEffect(() => {
+    if (firstPage.current) { firstPage.current = false; return; }
+    if (page === "search") return;
+    scrollTo(0, 0);
+    document.getElementById("page-heading")?.focus();
+  }, [page]);
 
   // Once new results are on the page, move there so keyboard and screen reader users land on them.
   useEffect(() => {
@@ -134,9 +150,10 @@ export function App() {
     () => [...new Set([...saved.flatMap((s) => s.request.titles), ...recent.flatMap((r) => r.searched)])], [saved, recent]);
 
   function home() {
-    if (running) return;
+    setPage("search");
+    if (running) return history.pushState(null, "", `#/search/${running.id}`);
     watching.current = null;
-    if (idFromUrl()) history.pushState(null, "", location.pathname);
+    if (location.hash) history.pushState(null, "", location.pathname);
     setResults(null);
   }
 
@@ -154,16 +171,24 @@ export function App() {
       <header className="top">
         <button type="button" className="brand" onClick={home} aria-label="JobHunter, start page"><span><SearchIcon /></span>JobHunter</button>
         <div className="top-actions">
-          {!atHome && <button type="button" className="button plain" popoverTarget="library-menu"><HistoryIcon />Saved and recent</button>}
+          {page === "search" && !atHome && <button type="button" className="button plain" popoverTarget="library-menu"><HistoryIcon />Saved and recent</button>}
+          <a className="button plain" href="#/profile" aria-current={page === "profile" ? "page" : undefined}><PersonIcon />Profile</a>
           <ThemeToggle />
         </div>
       </header>
-      {!atHome && <div id="library-menu" popover="auto" className="menu">{library}</div>}
-      <div className="layout">
+      {page === "search" && !atHome && <div id="library-menu" popover="auto" className="menu">{library}</div>}
+      {/* Pages stay in place while hidden, so filters and half-typed details are still there on return. */}
+      <main className="page" hidden={page === "search"}>
+        <a className="button plain back" href={running || results ? `#/search/${(running ?? results)!.id}` : "#/"}><PrevIcon />{running || !results ? "Back to search" : "Back to results"}</a>
+        <div hidden={page !== "profile"}>
+          {kit ? <ProfilePage kit={kit} onKit={setKit} /> : kitError && <p className="error" role="alert">{kitError}</p>}
+        </div>
+      </main>
+      <div className="layout" hidden={page !== "search"}>
         <SearchForm form={form} errors={errors} busy={starting || !!running} saved={isSaved} pastTitles={pastTitles}
           onChange={change} onSearch={search} onSave={save} />
         <main>
-          {running ? <Progress run={running} /> : results ? <Results key={results.id} search={results} /> : (
+          {running ? <Progress run={running} /> : results ? <Results key={results.id} search={results} active={page === "search"} /> : (
             <>
               <h1>Find jobs across Indeed, Glassdoor and LinkedIn</h1>
               <p className="lead">Search several job titles and cities at once, see the experience each job asks for, and download the list.</p>

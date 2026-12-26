@@ -202,7 +202,14 @@ def test_other_websites_are_refused(client):
     for origin in ("https://evil.com", "null", "http://localhost.evil.com"):
         assert client.post("/api/searches", json=FORM, headers={"Origin": origin}).status_code == 403
     assert client.get("/api/saved", headers={"Host": "evil.com"}).status_code == 400
-    assert client.get("/api/saved", headers={"Origin": "http://localhost:5173"}).status_code == 200
+    # another program's page on this computer is refused too
+    assert client.get("/api/saved", headers={"Origin": "http://localhost:5173"}).status_code == 403
+    assert client.get("/api/saved", headers={"Origin": "http://127.0.0.1:8765"}).status_code == 200
+    for site, code in (("cross-site", 403), ("same-site", 403), ("same-origin", 200), ("none", 200)):
+        r = client.get("/api/profile", headers={"Sec-Fetch-Site": site})
+        assert r.status_code == code and r.headers["cache-control"] == "no-store"
+    r = client.get("/api/profile")
+    assert r.headers["x-frame-options"] == "DENY" and "frame-ancestors 'none'" in r.headers["content-security-policy"]
 
 
 def test_city_lookup():

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { BLANK, durationText, estimateSeconds, filterJobs, parseCity, parseDescription, placesText, postedText, sortJobs } from "./logic";
-import type { Job } from "./types";
+import { BLANK, durationText, estimateSeconds, filterJobs, newDetails, parseCity, parseDescription, placesText, postedText, sortJobs, tidyProfile } from "./logic";
+import type { Job, Profile } from "./types";
 
 const job = (over: Partial<Job>): Job => ({
   id: "x", match: 90, title: "Data Analyst", searched_title: "Data Analyst", company: "Acme", location: "Chicago, IL", level: "Entry",
@@ -62,4 +62,15 @@ it("turns rough markdown into plain blocks", () => {
     { kind: "list", lines: ["3+ years", "SQL skills"] },
     { kind: "text", lines: ["<script>x</script>"] },
   ]);
+});
+
+it("offers only resume details the profile doesn't already say", () => {
+  const have = { first_name: "Jo", email: "" } as Profile;
+  expect(newDetails(have, { first_name: "Jo", email: "jo@example.com" })).toEqual({ email: "jo@example.com" });
+  expect(newDetails(have, { first_name: "Jo" })).toBeNull();
+});
+
+it("drops entries that were never filled in", () => {
+  const p = { work: [], education: [{ school: " " }, { school: "State" }], answers: [{ question: "", answer: "" }] } as unknown as Profile;
+  expect(tidyProfile(p)).toEqual({ work: [], education: [{ school: "State" }], answers: [] });
 });

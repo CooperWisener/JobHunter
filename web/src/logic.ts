@@ -1,4 +1,4 @@
-import type { Job, SearchForm } from "./types";
+import type { Job, Profile, SearchForm } from "./types";
 
 export const BLANK: SearchForm = {
   titles: [], cities: [], radius: 25, remote: "yes", levels: ["entry"], include_unclear: true,
@@ -109,3 +109,26 @@ export function parseDescription(raw: string): Block[] {
   }
   return blocks;
 }
+
+/** What each single-value part of the profile is called, on the Profile page and when applying. */
+export const PROFILE_LABELS: Partial<Record<keyof Profile, string>> = {
+  first_name: "First name", last_name: "Last name", preferred_name: "Preferred name", email: "Email", phone: "Phone",
+  street: "Street address", city: "City", state: "State", zip: "ZIP code", country: "Country",
+  linkedin: "LinkedIn", github: "GitHub", website: "Website or portfolio",
+  work_authorized: "Authorized to work in the US?", needs_sponsorship: "Need visa sponsorship, now or later?",
+  start_date: "Earliest start date", pay: "Pay expectations", relocate: "Willing to relocate?", travel: "Willing to travel?",
+  skills: "Skills", cover_letter: "Cover letter template",
+};
+
+/** Details found in a resume that the profile doesn't already say. */
+export function newDetails(have: Profile, found: Partial<Profile>): Partial<Profile> | null {
+  const fresh = Object.entries(found).filter(([k, v]) => have[k as keyof Profile] !== v);
+  return fresh.length ? Object.fromEntries(fresh) : null;
+}
+
+const filled = (row: object) => Object.values(row).some((v) => String(v).trim());
+/** Leave out entries that were added but never filled in. */
+export const tidyProfile = (p: Profile): Profile =>
+  ({ ...p, work: p.work.filter(filled), education: p.education.filter(filled), answers: p.answers.filter(filled) });
+
+export const fileSize = (bytes: number) => (bytes < 1_000_000 ? `${Math.max(1, Math.round(bytes / 1000))} KB` : `${(bytes / 1_000_000).toFixed(1)} MB`);

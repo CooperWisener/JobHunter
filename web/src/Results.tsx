@@ -14,7 +14,7 @@ const SORTS: [SortKey, string][] = [
   ["title", "Job title"], ["company", "Company"], ["location", "Location"], ["level", "Level"], ["source", "Job site"],
 ];
 
-export function Results({ search }: { search: Finished }) {
+export function Results({ search, active }: { search: Finished; active: boolean }) {
   const [sort, setSort] = useState<Sort>({ key: "match", desc: true });
   const [text, setText] = useState("");
   const [level, setLevel] = useState("");
@@ -114,7 +114,7 @@ export function Results({ search }: { search: Finished }) {
         </details>
       )}
 
-      {at >= 0 && (
+      {active && at >= 0 && (
         <JobPanel job={shown[at]} position={`${at + 1} of ${shown.length}`} onClose={close}
           onPrev={at > 0 ? () => setOpenId(shown[at - 1].id) : undefined}
           onNext={at < shown.length - 1 ? () => setOpenId(shown[at + 1].id) : undefined} />

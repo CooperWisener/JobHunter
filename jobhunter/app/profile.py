@@ -1,0 +1,189 @@
+"""The details a person reuses on applications, and reading contact details from a resume.
+
+Nothing here is ever logged or sent anywhere: it is stored on this computer and shown back to its owner.
+There are deliberately no fields for Social Security number, birth date, bank details, passwords,
+or race, gender, disability and veteran status.
+"""
+from __future__ import annotations
+
+import io
+import re
+import zipfile
+from typing import Annotated, Literal
+
+from docx import Document
+from pydantic import BaseModel, StringConstraints, model_validator
+from pypdf import PdfReader
+
+MAX_RESUME_BYTES = 10 * 1024 * 1024
+_MAX_UNZIPPED = 100 * 1024 * 1024
+_SSN = re.compile(r"(?<!\d)\d{3}-\d{2}-\d{4}(?!\d)")
+_SSN_QUESTION = re.compile(r"social security|\bssn\b", re.I)
+
+Line = Annotated[str, StringConstraints(strip_whitespace=True, max_length=300)]
+Text = Annotated[str, StringConstraints(max_length=10_000)]
+YesNo = Literal["", "Yes", "No"]
+
+
+class Work(BaseModel):
+    employer: Line = ""
+    title: Line = ""
+    location: Line = ""
+    start: Line = ""
+    end: Line = ""
+    description: Text = ""
+
+
+class School(BaseModel):
+    school: Line = ""
+    degree: Line = ""
+    subject: Line = ""
+    start: Line = ""
+    end: Line = ""
+
+
+class Answer(BaseModel):
+    question: Line = ""
+    answer: Text = ""
+
+
+class Profile(BaseModel):
+    first_name: Line = ""
+    last_name: Line = ""
+    preferred_name: Line = ""
+    email: Line = ""
+    phone: Line = ""
+    street: Line = ""
+    city: Line = ""
+    state: Line = ""
+    zip: Line = ""
+    country: Line = ""
+    linkedin: Line = ""
+    github: Line = ""
+    website: Line = ""
+    skills: Text = ""
+    work: list[Work] = []
+    education: list[School] = []
+    # Two separate questions: someone can truthfully answer yes to both.
+    work_authorized: YesNo = ""
+    needs_sponsorship: YesNo = ""
+    start_date: Line = ""
+    pay: Line = ""
+    relocate: Line = ""
+    travel: Line = ""
+    answers: list[Answer] = []
+    cover_letter: Text = ""
+
+    @model_validator(mode="after")
+    def _check(self):
+        if max(len(self.work), len(self.education), len(self.answers)) > 50:
+            raise ValueError("Keep each list to 50 entries or fewer.")
+        if any(_SSN.search(text) for text in _texts(self.model_dump())) or any(
+                _SSN_QUESTION.search(a.question) and re.search(r"\d", a.answer) for a in self.answers):
+            raise ValueError("That looks like a Social Security number. Don't keep it here; "
+                             "type it only on an employer's own form.")
+        return self
+
+
+def _texts(value):
+    if isinstance(value, str):
+        yield value
+    elif isinstance(value, dict):
+        for v in value.values():
+            yield from _texts(v)
+    elif isinstance(value, list):
+        for v in value:
+            yield from _texts(v)
+
+
+class BadResume(ValueError):
+    """The file can't be used. The message is written for the person uploading it."""
+
+
+def resume_type(data: bytes) -> str:
+    """'pdf' or 'docx', judged by what's inside the file and not by its name."""
+    if len(data) > MAX_RESUME_BYTES:
+        raise BadResume("That file is over 10 MB. Save a smaller version and try again.")
+    if data[:1024].lstrip().startswith(b"%PDF-"):
+        return "pdf"
+    if data[:4] == b"PK\x03\x04":
+        try:
+            with zipfile.ZipFile(io.BytesIO(data)) as z:
+                if "word/document.xml" in z.namelist() and sum(i.file_size for i in z.infolist()) < _MAX_UNZIPPED:
+                    return "docx"
+        except zipfile.BadZipFile:
+            pass
+    raise BadResume("Upload a PDF or a Word file that ends in .docx.")
+
+
+def read_resume(data: bytes, kind: str) -> tuple[str, list[str]]:
+    """(text, link addresses). Empty if the file can't be read, such as a scan or a locked PDF."""
+    try:
+        return _read_pdf(data) if kind == "pdf" else _read_docx(data)
+    except Exception:       # the libraries raise many kinds of error on odd files; the details could quote the resume
+        return "", []
+
+
+def _read_pdf(data: bytes) -> tuple[str, list[str]]:
+    pages = PdfReader(io.BytesIO(data)).pages[:3]
+    links = []
+    for page in pages:
+        for note in page.get("/Annots") or []:
+            uri = (note.get_object().get("/A") or {}).get("/URI")
+            if uri:
+                links.append(str(uri))
+    return "\n".join(p.extract_text() or "" for p in pages), links
+
+
+def _read_docx(data: bytes) -> tuple[str, list[str]]:
+    doc = Document(io.BytesIO(data))
+    lines = [p.text for s in doc.sections for p in s.header.paragraphs]
+    for block in doc.iter_inner_content():
+        if hasattr(block, "rows"):
+            lines += [cell.text for row in block.rows for cell in row.cells]
+        else:
+            lines.append(block.text)
+    links = [r.target_ref for r in doc.part.rels.values() if r.reltype.endswith("/hyperlink")]
+    return "\n".join(lines), links
+
+
+_EMAIL = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)*\.[A-Za-z]{2,}")
+_PHONE = re.compile(r"(?<![\d-])(?:\+?1[\s.-]*)?\(?\d{3}\)?[\s.-]*\d{3}[\s.-]*\d{4}(?![\d-])")
+_LINKEDIN = re.compile(r"(?:https?://)?(?:www\.)?linkedin\.com/in/[\w%-]+", re.I)
+_GITHUB = re.compile(r"(?:https?://)?(?:www\.)?github\.com/[\w-]+", re.I)
+_URL = re.compile(r"https?://[^\s|,;<>()]+", re.I)
+_NOT_A_NAME = re.compile(r"resume|curriculum|vitae|profile|summary|objective|experience|education|contact|skills|"
+                         r"analyst|engineer|manager|developer|nurse|specialist|consultant|administrator|assistant|"
+                         r"street|avenue|university|college", re.I)
+
+
+def suggest_from_resume(text: str, links: list[str] = ()) -> dict[str, str]:
+    """Contact details found in a resume, for its owner to check. Only what was found is included."""
+    everything = text + "\n" + "\n".join(links)
+    out = dict(zip(("first_name", "last_name"), _name(text)))
+    if m := _EMAIL.search(everything):
+        out["email"] = m.group(0)
+    if m := _PHONE.search(text):
+        out["phone"] = m.group(0).strip()
+    for key, pattern in (("linkedin", _LINKEDIN), ("github", _GITHUB)):
+        if m := pattern.search(everything):
+            out[key] = "https://" + re.sub(r"^https?://", "", m.group(0), flags=re.I)
+    for url in _URL.findall(everything):
+        if not re.search(r"linkedin\.com|github\.com", url, re.I):
+            out["website"] = url.rstrip("./")
+            break
+    return out
+
+
+def _name(text: str) -> tuple[str, str] | tuple[()]:
+    """The first line near the top that looks like a person's name."""
+    lines = [line.strip() for line in text.splitlines() if line.strip()][:6]
+    for line in lines:
+        line = re.split(r"\s*[,|\u2022\u00b7]\s*|\s{3,}|\t", line)[0]           # "Jo Lee, RN | Chicago"
+        words = [w for w in line.split() if not re.fullmatch(r"[A-Z]\.?", w)]     # drop a middle initial
+        if 2 <= len(words) <= 4 and not _NOT_A_NAME.search(line) and all(
+                re.fullmatch(r"[^\W\d_][^\W\d_'\u2019.-]*(?:['\u2019-][^\W\d_]+)*\.?", w) and w[0].isupper() for w in words):
+            if line.isupper():
+                words = [w.title() for w in words]
+            return words[0], " ".join(words[1:])
+    return ()
