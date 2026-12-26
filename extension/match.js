@@ -128,16 +128,19 @@ globalThis.JobHunterMatch = (() => {
   // The same question, whether or not it says "please" or "select all that apply".
   const plain = (s) => norm(s).replace(/\b(please|the|a|an|your)\b|\bselect all that apply\b/g, " ").replace(/ +/g, " ").trim();
 
+  const ownAnswer = (label, p) => p.answers.find((a) => a.answer.trim() && plain(a.question) === plain(label));
+
   /** { value, check } for a box. `check` says why the person should look at it. `personal` is never filled in.
       `place` is { section, row } for a box inside a list of schools or jobs. */
   function answer(label, p, place = {}) {
     const q = norm(label);
     if (!q) return {};
     if (PERSONAL.test(q)) return { personal: true };
-    const own = p.answers.find((a) => a.answer.trim() && plain(a.question) === plain(label));
-    if (own) return { value: own.answer };
+    const own = ownAnswer(label, p);
     const inRow = place.section && rowAnswer(q, p, place);
-    if (inRow) return inRow;
+    // Your schools and jobs come first. An answer of your own is for lists that don't have what your profile says.
+    if (inRow) return !own || place.row ? inRow : inRow.value ? { ...inRow, or: own.answer } : inRow.now ? inRow : { value: own.answer };
+    if (own) return { value: own.answer };
     const yn = yesNo(label, q, p);
     if (yn) return yn;
     const kind = BOXES.find(([, re]) => re.test(q))?.[0];
@@ -233,6 +236,49 @@ globalThis.JobHunterMatch = (() => {
     return near >= 0 && !options.some((o) => norm(o) === norm(value)) && !/\b(but|however|with|without|if|unless|except|need|needs|only|unsure|not applicable)\b/.test(norm(options[near])) ? near : -1;
   }
 
+  // ---------- remembering answers you gave on a form ----------
+
+  const SSN = /(?<!\d)\d{3}-\d{2}-\d{4}(?!\d)/;
+  // Means nothing away from the question or page it was on.
+  const VAGUE = /^(if (yes|no|so|not|other|applicable|any|you (answered|selected|chose|checked))\b.*|(please )?(explain|describe|specify|elaborate|list|provide details|tell us more)( (here|below|why|other|details))*|others?|details|(additional )?(comments?|information|details|notes?)|message|(your )?(answer|response)|anything else.*|(todays )?date|yes|no)$/;
+  // Agreeing to something is a fresh decision each time.
+  const AGREEING = /\b(i (understand|accept|have read|authorize)|receipt of|privacy|terms|opt in|text messages?)\b/;
+  // The right answer may change from one employer to the next.
+  const THIS_JOB = /\b(here|why|join|interest\w*|excit\w*|motivat\w*|refer\w*|hear|heard|this (role|position|job|company|team|opportunity|office|location)|our)\b/;
+  const DEPENDS = /\b(country|state|location|city) (where|in which)\b|\b(position|role|job) is (located|based)\b/;
+  const FIELDS = ["first_name", "last_name", "preferred_name", "email", "phone", "street", "city", "state", "zip", "country", "linkedin", "github", "website", "skills", "start_date", "pay", "heard_about"];
+  const bare = (s) => s.toLowerCase().replace(/^\s*https?:\/\//, "").replace(/[^\p{L}\p{N}]/gu, "");
+  const agrees = (saved, given, kind) => bare(saved) === bare(given) || (kind === "city" && norm(given).startsWith(`${norm(saved)} `)) || (!!kind && pick([given], saved, kind) === 0);
+
+  /** Whether an answer now on a form is worth keeping for next time: { question, answer, field, why, keep }, or null.
+      `field` is an empty profile box it belongs in. `why` is a reason to think twice, and then `keep` is false.
+      `list` means it was picked rather than typed. `preset` means the form may have picked it by itself. */
+  function learn(label, given, p, { place = {}, list = false, preset = false } = {}) {
+    const q = norm(label), said = given.trim();
+    if (!q || !bare(said) || label.length > 1000 || said.length > 10000 || PERSONAL.test(q) || AGREEING.test(q) || SSN.test(said) || VAGUE.test(q)) return null;
+    const own = ownAnswer(label, p), a = answer(label, p, place), kind = BOXES.find(([, re]) => re.test(q))?.[0];
+    if (kind === "cover_letter" || (kind === "country" && /^\+ ?\d+$/.test(said)) || [a.value, a.or].some((v) => v && agrees(v, said, a.kind))) return null;
+    // Schools and jobs belong in their own part of the profile. The exception is a list that lacks your degree or subject.
+    if (place.section && rowAnswer(q, p, place) && (place.row || !list || !a.value || !["degree", "subject"].includes(a.kind))) return null;
+    const field = !own && !list && !place.section && said.length <= 300 && FIELDS.includes(kind) && !p[kind] ? kind : "";
+    const short = (s) => (s.length > 80 ? `${s.slice(0, 80).trim()}…` : s);
+    const why = own ? `Replaces "${short(own.answer)}"` : a.value ? `Your profile says "${short(a.value)}"`
+      : !field && (DEPENDS.test(q) || ((THIS_JOB.test(q) || /\bus\b/.test(label)) && !/\bsponsor|\bauthori[sz]ed\b/.test(q))) ? "May only fit this job"
+      : preset ? "The form may have picked this itself" : "";
+    return { question: own?.question ?? label, answer: said, field, why, keep: !why };
+  }
+
+  /** The profile with answers the extension is still holding, for when JobHunter isn't open. */
+  function withLearned(p, learned) {
+    const next = { ...p, answers: [...p.answers] };
+    for (const { question, answer, field } of learned) {
+      if (field) { next[field] ||= answer; continue; }
+      const at = next.answers.findIndex((a) => a.question === question);
+      at < 0 ? next.answers.push({ question, answer }) : (next.answers[at] = { question, answer });
+    }
+    return next;
+  }
+
   /** A value in the shape a box accepts, or null if it can't be. */
   function shape(value, type, max) {
     if (type === "number") return /^\$?\d[\d,]*(\.\d+)?$/.test(value.trim()) ? value.replace(/[$,\s]/g, "") : null;
@@ -241,5 +287,5 @@ globalThis.JobHunterMatch = (() => {
     return max > 0 && value.length > max ? null : value;
   }
 
-  return { answer, named, norm, pick, sameSchool, searches, shape, stillThere, when, SELF_ID };
+  return { answer, learn, named, norm, pick, plain, sameSchool, searches, shape, stillThere, when, withLearned, SELF_ID };
 })();

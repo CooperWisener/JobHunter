@@ -319,6 +319,42 @@ globalThis.JobHunterFill = (() => {
     draw();
   }
 
+  // ---------- remembering what you answered ----------
+
+  // Some forms add an error message or the chosen answer to a question's text, so the first wording seen is the one kept.
+  const FIRST = (globalThis.JobHunterLabels ??= new WeakMap());
+  const asked = () => questions().map((q) => {
+    if (!FIRST.has(q.el)) FIRST.set(q.el, q.label);
+    return { ...q, label: FIRST.get(q.el) };
+  });
+
+  /** The answer now in a field, in words. Empty for files, checkboxes and lists that take several answers. */
+  function given(q) {
+    const { el, kind, group, options } = q;
+    if (kind === "file" || kind === "checkbox" || !full(q)) return "";
+    if (kind === "radio") return squash(options[group.findIndex((o) => o.checked)]);
+    if (kind === "pair") { const on = group.filter((b) => full({ kind, group: [b] })); return on.length === 1 ? squash(on[0].textContent) : ""; }
+    if (kind === "select") return el.multiple ? "" : squash(el.selectedOptions[0].text);
+    if (kind === "menu" && el.closest("[class*=control]")) return chosen(el).matches("[class*=multi-value]") ? "" : squash(text(chosen(el)));
+    return el.value.trim();
+  }
+
+  /** Answers on the page that aren't in the profile yet, for the person to look over. Nothing is saved here. */
+  function collect(profile) {
+    const headings = selfIdHeadings(), found = new Map();
+    for (const q of asked()) {
+      const answer = given(q), label = squash(q.label);
+      if (!answer || selfId(q.el, headings)) continue;
+      const list = ["radio", "pair", "select", "menu"].includes(q.kind);
+      const item = M.learn(label, answer, profile, { place: place(q.el), list, preset: q.kind === "select" && q.el.selectedIndex === 0 });
+      if (!item) continue;
+      const key = M.plain(label), other = found.get(key);
+      // The same words asked twice with different answers, such as in two rows, don't say which one to keep.
+      found.set(key, other === undefined || other?.answer === item.answer ? item : null);
+    }
+    return [...found.values()].filter(Boolean);
+  }
+
   /** Fill what we can. Returns one line per question that was filled or still needs the person. */
   async function fill(profile, resume) {
     const out = [], back = document.activeElement, y = scrollY, headings = selfIdHeadings();
@@ -332,7 +368,7 @@ globalThis.JobHunterFill = (() => {
     const now = new Set();          // jobs whose "I currently work here" is ticked
     const still = (q) => q.kind === "checkbox" && q.group.length === 1 && M.stillThere(squash(q.label), profile, place(q.el));
     const order = (q) => (still(q) ? 0 : q.kind === "file" ? 2 : 1);        // ticking that can remove the end date, and the resume goes last
-    for (const q of questions().sort((a, b) => order(a) - order(b))) {
+    for (const q of asked().sort((a, b) => order(a) - order(b))) {
       if (q.kind !== "file" && (!q.el.isConnected || q.el.disabled)) continue;
       if (still(q)) {
         const had = q.el.checked, { row } = place(q.el);
@@ -367,6 +403,8 @@ globalThis.JobHunterFill = (() => {
           const v = M.shape(a.value, q.kind, q.el.maxLength);
           ok = v !== null && type(q.el, v);
         }
+        if (!ok && a.or && q.kind === "select") ok = choose(q.el, { value: a.or });
+        if (!ok && a.or && q.kind === "menu") ok = await chooseFromMenu(q.el, { value: a.or }, stop);
         if (!ok) note(q, "check", ["menu", "select"].includes(q.kind) ? `Couldn't find "${a.value.slice(0, 60)}" in this list` : `Your saved answer is "${a.value.slice(0, 60)}"`);
         else note(q, a.check && q.kind !== "menu" ? "check" : "filled", q.kind === "menu" ? "" : a.check);
       } catch (e) {
@@ -387,5 +425,5 @@ globalThis.JobHunterFill = (() => {
     el.focus({ preventScroll: true });
   }
 
-  return { fill, show };
+  return { collect, fill, show };
 })();

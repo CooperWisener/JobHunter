@@ -26,3 +26,9 @@ li button { width: 100%; height: auto; min-height: 2.75rem; padding: .375rem 0; 
 li button:hover b { text-decoration: underline; }
 li b { display: block; font-weight: 600; } li span { color: var(--muted); font-size: .875rem; }
 .row { display: flex; gap: .5rem; }
+.keep label { display: flex; gap: .625rem; padding: .5rem 0; border-top: 1px solid var(--line); cursor: pointer; overflow-wrap: anywhere; }
+.keep label > span { min-width: 0; } .keep input { flex: none; width: 1.125rem; height: 1.125rem; margin: .125rem 0 0 .125rem; accent-color: var(--primary); }
+.keep ul { max-height: 18rem; } .keep b { color: var(--text); } [role=status]:empty { margin-top: -.875rem; }
+.keep .said { display: -webkit-box; overflow: hidden; color: var(--text); font-weight: 400; font-size: .9375rem; -webkit-box-orient: vertical; -webkit-line-clamp: 3; }
+.keep em { display: block; color: var(--warn); font-size: .875rem; font-style: normal; font-weight: 400; }
+[hidden] { display: none; } h2:focus { outline: 0; }

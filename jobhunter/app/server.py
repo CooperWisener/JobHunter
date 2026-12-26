@@ -10,12 +10,12 @@ from fastapi import FastAPI, HTTPException, Request, Response
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel
+from pydantic import BaseModel, ValidationError
 from starlette.concurrency import run_in_threadpool
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from jobhunter.app.export import filename, to_csv, to_xlsx
-from jobhunter.app.profile import MAX_RESUME_BYTES, BadResume, Notes, Profile, resume_type, suggest
+from jobhunter.app.profile import MAX_RESUME_BYTES, BadResume, Notes, Profile, Remembered, remember, resume_type, suggest
 from jobhunter.app.searches import Busy, SearchManager
 from jobhunter.app.store import MAX_RESUMES, Store
 from jobhunter.search import SearchRequest, search_once
@@ -167,6 +167,15 @@ def create_app(db_path: str | Path = ROOT / "data/app.db", search=search_once) -
     @app.put("/api/profile")
     def save_profile(req: Profile) -> dict:
         store.save_profile(req.model_dump())
+        return my_profile()
+
+    @app.post("/api/profile/answers")
+    def remember_answers(kept: list[Remembered]) -> dict:
+        """Add answers from the browser extension without touching the rest of the profile."""
+        try:
+            store.save_profile(remember(Profile(**store.profile()), kept).model_dump())
+        except ValidationError as e:
+            raise HTTPException(422, e.errors()[0]["msg"].removeprefix("Value error, ")) from None
         return my_profile()
 
     @app.delete("/api/profile")

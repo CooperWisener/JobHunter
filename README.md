@@ -51,10 +51,11 @@ The JobHunter extension fills in application forms from your profile, in Chrome,
 
 **Use it**
 
-1. Open JobHunter in a tab, click the extension, then **Copy my profile**. You do this once. Later changes are picked up whenever JobHunter is open.
+1. Open JobHunter in a tab, click the extension, then **Copy my profile**. You do this once. Later changes are picked up whenever JobHunter is open. If it's closed, the extension holds remembered answers until next time.
 2. On an application page, click the extension, then **Fill this page**. To try it safely first, start JobHunter and open http://127.0.0.1:8765/practice.html.
 3. A small checkbox appears beside each field. It's ticked while the field is full, whether the extension or you filled it, and empty while it isn't. The extension also lists what it filled in and what needs you.
-4. Check everything and submit it yourself. If the job is still open in JobHunter, the extension also offers **Mark as applied**.
+4. Answer the rest by hand. To have an answer filled in next time, click the extension, then **Remember my answers**, before you submit. Choose which ones to save. They're added to your profile under **Your own answers**, where you can edit or remove them.
+5. Check everything and submit it yourself. If the job is still open in JobHunter, the extension also offers **Mark as applied**.
 
 **What to expect**
 
@@ -63,9 +64,9 @@ The JobHunter extension fills in application forms from your profile, in Chrome,
 - It never submits a form or changes a box that already has something in it. The only checkbox it ticks is "I currently work here", for a job your profile marks as current. It leaves questions about age, race, gender, disability, veteran status, criminal history and legal agreements to you.
 - It searches drop-down lists, such as school, degree and city, and picks an entry only when it clearly means the same thing. To do that, it types your answer into the site's own search box. Write your school's full name in your profile, because some short forms can't be matched.
 - When a question is worded in a way that could make a saved answer untrue, it leaves the box for you.
-- For a question you keep seeing, add it under **Your own answers** on the Profile page, worded the way the forms ask it.
+- **Remember my answers** saves nothing until you choose. Answers that may only fit one job, or that differ from your profile, start unticked. It never offers checkboxes, agreements, personal questions or anything that looks like a Social Security number. A remembered answer is used only when a form asks the question in the same words.
 - **Some sites receive your resume as soon as it's attached, before you submit.** Choose **Don't attach a resume** if you're only looking.
-- It keeps its own unencrypted copy of your profile and resumes in your browser. **Remove my details from this extension** deletes it.
+- It keeps its own unencrypted copy of your profile and resumes in your browser. **Remove my details from this extension** deletes it, along with any remembered answers JobHunter hasn't picked up yet.
 
 ### Your personal details
 

@@ -24,6 +24,7 @@ _SSN_QUESTION = re.compile(r"social security|\bssn\b", re.I)
 
 Line = Annotated[str, StringConstraints(strip_whitespace=True, max_length=300)]
 Text = Annotated[str, StringConstraints(max_length=10_000)]
+Question = Annotated[str, StringConstraints(strip_whitespace=True, max_length=1000)]     # some forms ask at length
 YesNo = Literal["", "Yes", "No"]
 YesNoMaybe = Literal["", "Yes", "No", "Maybe"]
 
@@ -55,8 +56,17 @@ class School(BaseModel):
 
 
 class Answer(BaseModel):
-    question: Line = ""
+    question: Question = ""
     answer: Text = ""
+
+
+class Remembered(BaseModel):
+    """An answer typed on an application form that the person chose to keep."""
+    question: Annotated[Question, StringConstraints(min_length=1)]
+    answer: Annotated[Text, StringConstraints(min_length=1)]
+    # The profile box it belongs in, if there is one and it was empty.
+    field: Literal["", "first_name", "last_name", "preferred_name", "email", "phone", "street", "city", "state", "zip", "country",
+                   "linkedin", "github", "website", "skills", "start_date", "pay", "heard_about"] = ""
 
 
 class Profile(BaseModel):
@@ -89,13 +99,30 @@ class Profile(BaseModel):
 
     @model_validator(mode="after")
     def _check(self):
-        if max(len(self.work), len(self.education), len(self.answers)) > 50:
+        if max(len(self.work), len(self.education)) > 50:
             raise ValueError("Keep each list to 50 entries or fewer.")
+        if len(self.answers) > 300:
+            raise ValueError("You can keep 300 answers of your own. Remove some you no longer need.")
         if any(_SSN.search(text) for text in _texts(self.model_dump())) or any(
                 _SSN_QUESTION.search(a.question) and re.search(r"\d", a.answer) for a in self.answers):
             raise ValueError("That looks like a Social Security number. Don't keep it here; "
                              "type it only on an employer's own form.")
         return self
+
+
+def remember(profile: Profile, kept: list[Remembered]) -> Profile:
+    """The profile with these answers added. A question that's already there gets the new answer."""
+    data = profile.model_dump()
+    for r in kept:
+        if r.field:
+            data[r.field] = data[r.field] or r.answer
+            continue
+        same = next((a for a in data["answers"] if a["question"] == r.question), None)
+        if same:
+            same["answer"] = r.answer
+        else:
+            data["answers"].append({"question": r.question, "answer": r.answer})
+    return Profile(**data)
 
 
 class Notes(BaseModel):

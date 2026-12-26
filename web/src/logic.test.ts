@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { BLANK, addJobs, dateText, durationText, estimateSeconds, filterJobs, jobDates, kitGroups, matchJobs, newDetails, parseCity, parseDescription, placesText, postedText, sortJobs, tidyProfile } from "./logic";
+import { BLANK, addJobs, dateText, durationText, estimateSeconds, filterJobs, jobDates, kitGroups, matchJobs, mergeSaved, newDetails, parseCity, parseDescription, placesText, postedText, sortJobs, tidyProfile } from "./logic";
 import type { Job, Profile, Work } from "./types";
 
 const job = (over: Partial<Job>): Job => ({
@@ -102,4 +102,14 @@ it("adds jobs from a resume, and updates one already saved", () => {
   expect(matchJobs(next, found)).toEqual([]);
   expect(newDetails({ work: next } as Profile, { work: found })).toBeNull();
   expect(jobDates(next[0])).toBe("01/2026 to now");
+});
+
+it("keeps unsaved edits when the extension adds answers", () => {
+  const p = (part: object) => ({ phone: "", pay: "", work: [], education: [], answers: [], ...part }) as unknown as Profile;
+  const a = (question: string, answer: string) => ({ question, answer });
+  const before = p({ answers: [a("A", "1"), a("B", "2")] }), now = p({ phone: "555", answers: [a("A", "1"), a("B", "new"), a("C", "3")] });
+  expect(mergeSaved(before, before, now)).toEqual(now);        // nothing being edited
+  expect(mergeSaved({ ...before, pay: "$1" }, before, now)).toEqual({ ...now, pay: "$1" });
+  expect(mergeSaved({ ...before, answers: [a("B", "2"), a("D", "4")] }, before, now).answers).toEqual([a("B", "new"), a("D", "4"), a("C", "3")]);
+  expect(mergeSaved({ ...before, answers: [a("A", "1"), a("B", "mine")] }, before, now).answers).toEqual([a("A", "1"), a("B", "mine"), a("C", "3")]);
 });

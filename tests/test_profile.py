@@ -143,6 +143,33 @@ def test_relocate_and_travel_take_yes_no_or_maybe(client):
         assert client.put("/api/profile", json={"relocate": value, "travel": value}).status_code == code
 
 
+def test_remembered_answers_join_the_profile(client):
+    client.put("/api/profile", json={"first_name": "Jo", "pay": "$60,000", "answers": [{"question": "Used SQL?", "answer": "No"}]})
+    r = client.post("/api/profile/answers", json=[
+        {"question": "Used SQL?", "answer": "Yes"}, {"question": "x" * 900, "answer": "Long one"},
+        {"question": "Phone", "answer": "555-0100", "field": "phone"}, {"question": "Pay", "answer": "$1", "field": "pay"}])
+    p = r.json()["profile"]
+    assert r.status_code == 200 and p == client.get("/api/profile").json()["profile"]
+    assert p["answers"] == [{"question": "Used SQL?", "answer": "Yes"}, {"question": "x" * 900, "answer": "Long one"}]
+    assert (p["first_name"], p["phone"], p["pay"]) == ("Jo", "555-0100", "$60,000")      # a filled-in box is never changed
+
+
+@pytest.mark.parametrize("kept", [
+    [{"question": "SSN", "answer": "123456789"}], [{"question": "Id", "answer": "123-45-6789"}], [{"question": " ", "answer": "x"}],
+    [{"question": "Q", "answer": ""}], [{"question": "Q", "answer": "x", "field": "work_authorized"}],
+    [{"question": f"Q{i}", "answer": "x"} for i in range(301)]])
+def test_answers_that_cannot_be_kept_change_nothing(client, kept):
+    client.put("/api/profile", json={"first_name": "Jo"})
+    r = client.post("/api/profile/answers", json=kept)
+    assert r.status_code == 422 and r.json()["error"] and "6789" not in r.text
+    assert client.get("/api/profile").json()["profile"]["answers"] == []
+
+
+def test_other_websites_cannot_add_answers(client):
+    r = client.post("/api/profile/answers", json=[{"question": "Q", "answer": "x"}], headers={"Origin": "https://example.com"})
+    assert r.status_code == 403
+
+
 def test_safe_names():
     assert [safe_name(n, "pdf") for n in ("C:\\x\\My CV (2026).docx", "con", "..", "Zoë's CV.pdf")] == [
         "My CV (2026).pdf", "Resume con.pdf", "Resume.pdf", "Zoës CV.pdf"]

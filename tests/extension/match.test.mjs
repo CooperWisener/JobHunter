@@ -5,7 +5,7 @@ import { test } from "node:test";
 import "../../extension/match.js";
 import "../../extension/policy.js";
 
-const { answer, pick, sameSchool, searches, shape, stillThere, when } = globalThis.JobHunterMatch;
+const { answer, learn, pick, sameSchool, searches, shape, stillThere, when, withLearned } = globalThis.JobHunterMatch;
 const { blocked, isFormSite } = globalThis.JobHunterPolicy;
 const P = { first_name: "Jordan", last_name: "Lee", preferred_name: "Jo", email: "jordan@example.com", phone: "555-0100", street: "1 Main St", city: "Madison",
   state: "WI", zip: "53703", country: "United States", linkedin: "linkedin.com/in/jordan", github: "", website: "jordan.example", skills: "SQL",
@@ -168,4 +168,51 @@ test("stays off where it isn't allowed", () => {
   for (const u of ["https://www.linkedin.com/jobs/view/1", "https://smartapply.indeed.com/x", "https://www.glassdoor.com/x", "https://my.greenhouse.io/x", "https://acme.wd5.myworkdayjobs.com/x", "about:blank", "chrome://extensions"]) assert.ok(blocked(u), u);
   for (const u of ["https://jobs.lever.co/acme/1/apply", "https://careers.acme.com/apply", "https://notlinkedin.com/x"]) assert.equal(blocked(u), "", u);
   assert.ok(isFormSite("https://acme.applytojob.com/apply/x") && !isFormSite("https://applytojob.com.evil.test/"));
+});
+
+test("new answers are offered, with a warning when they may not carry over", () => {
+  const kept = (q, a, p = P, more) => learn(q, a, p, more);
+  assert.deepEqual(kept("Have you used Salesforce?", "Yes", P, { list: true }), { question: "Have you used Salesforce?", answer: "Yes", field: "", why: "", keep: true });
+  for (const q of ["Are you based in Chicago or willing to relocate there?", "Do you now or in the future need sponsorship to work for any employer?", "Are you legally authorized to work in Canada?"])
+    assert.equal(kept(q, "No", P, { list: true })?.keep, true, q);
+  for (const q of ["Have you worked here before?", "Why Acme?", "What interests you about this role?", "Have you ever applied to our company?", "Would you like to tell us about a project?", "Who referred you?", "Are you legally authorized to work in the country where this position is located?"])
+    assert.equal(kept(q, "Yes")?.why, "May only fit this job", q);
+  assert.match(kept("Why do you want this job?", "Other words").why, /^Replaces "I like data."/);
+  assert.equal(kept("Please, why do you want this job", "Other words").question, "Why do you want this job?");      // updates the saved one
+  assert.match(kept("Desired salary", "$90,000").why, /^Your profile says "\$60,000/);
+  assert.equal(kept("Current shift", "Day", P, { list: true, preset: true }).keep, false);
+});
+
+test("answers already saved, too vague or too personal aren't offered", () => {
+  for (const [q, a, more] of [["First name", "jordan"], ["Phone", "(555) 0100"], ["LinkedIn profile", "https://linkedin.com/in/jordan"], ["State", "Wisconsin", { list: true }],
+    ["City", "Madison, Wisconsin, United States", { list: true }], ["Country", "United States +1", { list: true }], ["Country", "+ 1", { list: true }], ["Why do you want this job?", "I like data."],
+    ["Will you require sponsorship for this role?", "No"], ["Gender", "Woman"], ["Are you 18 years or older?", "Yes"], ["I agree to the terms", "Yes"], ["Social Security Number", "1"], ["I understand that Acme may use AI tools", "Yes"], ["Would you like to opt-in to receiving text messages?", "Yes"], ["Please confirm receipt of the privacy notice", "Confirmed"], ["Tax number", "123-45-6789"],
+    ["If yes, please explain", "x"], ["Please specify", "x"], ["Additional information", "x"], ["Today's date", "2026-12-26"], ["Cover letter", "x"], ["", "x"], ["Used SQL?", "  "], ["Used SQL?", "-"],
+    ["Title", "Clerk", { place: { section: "work", row: 0 } }], ["School", "MIT", { place: { section: "education", row: 0 }, list: true }]])
+    assert.equal(learn(q, a, P, more), null, q);
+  assert.equal(learn("Used SQL?", "是", P)?.answer, "是");
+});
+
+test("an empty profile box is filled from what you typed", () => {
+  assert.equal(learn("GitHub URL", "github.com/jo", P).field, "github");
+  assert.equal(learn("How did you hear about Acme?", "Indeed", P).keep, true);
+  assert.equal(learn("How did you hear about Acme?", "Job board", P, { list: true }).field, "");
+});
+
+test("a list that lacks your subject uses the one you chose, only when yours isn't there", () => {
+  const p = { ...P, education: [{ school: "UW", subject: "Data Science" }, { school: "MATC", subject: "Art" }] }, place = { section: "education", row: 0 };
+  const item = learn("Discipline", "Computer Science", p, { place, list: true });
+  assert.match(item.why, /Data Science/);
+  assert.equal(item.keep, false);
+  const next = withLearned(p, [item]);
+  assert.deepEqual(answer("Discipline", next, place), { kind: "subject", value: "Data Science", or: "Computer Science" });
+  assert.deepEqual(answer("Discipline", next, { section: "education", row: 1 }), { kind: "subject", value: "Art" });
+  assert.equal(learn("Discipline", "Computer Science", next, { place, list: true }), null);
+  assert.equal(learn("Discipline", "Statistics", p, { place }), null);        // typed, so it belongs in the profile
+});
+
+test("answers held by the extension are used right away", () => {
+  const next = withLearned(P, [{ question: "Used SQL?", answer: "Yes", field: "" }, { question: "Why do you want this job?", answer: "New", field: "" }, { question: "GitHub", answer: "gh", field: "github" }, { question: "Pay", answer: "$1", field: "pay" }]);
+  assert.deepEqual([val("Used SQL", next), val("Why do you want this job?", next), val("GitHub", next), val("Desired pay", next)], ["Yes", "New", "gh", P.pay]);
+  assert.equal(P.answers.length, 2);        // the original isn't changed
 });

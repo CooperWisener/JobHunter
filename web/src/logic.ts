@@ -163,6 +163,21 @@ const filled = (row: object) => Object.values(row).some((v) => typeof v === "str
 export const tidyProfile = (p: Profile): Profile =>
   ({ ...p, work: p.work.filter(filled), education: p.education.filter(filled), answers: p.answers.filter(filled) });
 
+/** What you're editing, plus anything saved from elsewhere since, such as by the extension. Your own edits win. */
+export function mergeSaved(draft: Profile, before: Profile, now: Profile): Profile {
+  const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+  const next = { ...draft } as Record<string, unknown>;
+  for (const k of Object.keys(now) as (keyof Profile)[]) if (same(draft[k], before[k])) next[k] = now[k];
+  if (same(draft.answers, before.answers)) return next as unknown as Profile;
+  const answers = [...draft.answers];
+  for (const a of now.answers.filter((x) => !before.answers.some((b) => same(b, x)))) {
+    const at = answers.findIndex((x) => x.question === a.question);
+    if (at < 0) answers.push(a);
+    else if (before.answers.some((b) => same(b, answers[at]))) answers[at] = a;
+  }
+  return { ...next, answers } as unknown as Profile;
+}
+
 export const fileSize = (bytes: number) => (bytes < 1_000_000 ? `${Math.max(1, Math.round(bytes / 1000))} KB` : `${(bytes / 1_000_000).toFixed(1)} MB`);
 
 export function dateText(iso: string): string {

@@ -3,7 +3,7 @@ import { api } from "./api";
 import { EXTENSION_HELP } from "./ApplyPanel";
 import { ConfirmButton } from "./ConfirmButton";
 import { CheckIcon, DownloadIcon, PlusIcon, TrashIcon, UploadIcon } from "./icons";
-import { addJobs, fileSize, jobDates, matchJobs, newDetails, PROFILE_LABELS, tidyProfile } from "./logic";
+import { addJobs, fileSize, jobDates, matchJobs, mergeSaved, newDetails, PROFILE_LABELS, tidyProfile } from "./logic";
 import type { Kit, Profile, Resume, School, Work } from "./types";
 
 const MAX_RESUMES = 5;
@@ -27,6 +27,21 @@ export function ProfilePage({ kit, onKit }: Props) {
     return () => removeEventListener("beforeunload", warn);
   }, [dirty]);
 
+  // The extension can add answers while this page is open. Pick them up on return, so saving here doesn't undo them.
+  const latest = useRef(kit);
+  latest.current = kit;
+  const busy = useRef(false);
+  useEffect(() => {
+    const look = () => void api.profile().then((next) => {
+      const before = latest.current.profile;
+      if (busy.current || JSON.stringify(next.profile) === JSON.stringify(before)) return;
+      setDraft((d) => mergeSaved(d, before, next.profile));
+      onKit(next);
+    }).catch(() => {});
+    addEventListener("focus", look);
+    return () => removeEventListener("focus", look);
+  }, [onKit]);
+
   // Long enough to notice, then out of the way so it isn't still there on a later visit.
   useEffect(() => {
     if (!note.saved) return;
@@ -40,14 +55,17 @@ export function ProfilePage({ kit, onKit }: Props) {
     e.preventDefault();
     const sent = draft;
     setSaving(true);
+    busy.current = true;
     try {
-      const next = await api.saveProfile(tidyProfile(sent));
+      const { profile } = await api.profile();
+      const next = await api.saveProfile(tidyProfile(mergeSaved(sent, latest.current.profile, profile)));
       onKit(next);
-      setDraft((now) => (now === sent ? next.profile : now));
+      setDraft((now) => (now === sent ? next.profile : mergeSaved(now, sent, next.profile)));
       setNote({ text: "Profile saved", saved: true });
     } catch (err) {
       setNote({ text: (err as Error).message, bad: true });
     } finally {
+      busy.current = false;
       setSaving(false);
     }
   }
@@ -111,7 +129,7 @@ export function ProfilePage({ kit, onKit }: Props) {
         </div>
       </Section>
 
-      <Rows title="Your own answers" hint="Save answers to questions you keep seeing, such as why you want this kind of work."
+      <Rows title="Your own answers" hint="Answers to questions you keep seeing, such as why you want this kind of work. The extension adds the ones you ask it to remember."
         add="Add an answer" rows={draft.answers} blank={{ question: "", answer: "" }} name={(a, i) => a.question || `Answer ${i + 1}`}
         onChange={(answers) => set({ answers })}
         render={(a, edit) => <>
