@@ -1,0 +1,16 @@
+# Secrets: never commit
+.env
+*.json
+!config.example.json
+
+# Local state and outputs
+data/
+logs/
+output/
+*.csv
+
+# Python
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
