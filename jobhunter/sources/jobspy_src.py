@@ -8,7 +8,9 @@ from __future__ import annotations
 
 import logging
 import math
+import threading
 import time
+from collections.abc import Callable
 from datetime import date, datetime
 
 import pandas as pd
@@ -78,6 +80,19 @@ def _searches(settings: Settings) -> list[tuple[str, int | None, bool]]:
     return out
 
 
+def count_searches(settings: Settings) -> int:
+    """How many searches one term needs on each site."""
+    return len(_searches(settings))
+
+
+def _pause(seconds: float, cancel: threading.Event | None) -> None:
+    """Sleep, but wake up at once if the user cancels."""
+    if cancel:
+        cancel.wait(seconds)
+    else:
+        time.sleep(seconds)
+
+
 def _is_rate_limited(err: str) -> bool:
     e = err.lower()
     return "429" in e or "rate" in e or "blocked" in e
@@ -114,20 +129,29 @@ def _scrape_one(site: str, term: str, location: str, radius: int | None, remote:
 
 
 def search_category(cat: Category, settings: Settings, stats: RunStats,
-                    blocked: set[str]) -> list[Job]:
+                    blocked: set[str], on_search: Callable[[str, int, str | None], None] | None = None,
+                    cancel: threading.Event | None = None) -> list[Job]:
+    """Run every search for this category. `on_search(site, jobs_found, error)` is called
+    after each one; setting `cancel` stops before the next one."""
     jobs: list[Job] = []
     consecutive_fail: dict[str, int] = {}
     for term in cat.search_terms:
         for location, radius, remote in _searches(settings):
             label = REMOTE if remote else location
             for site in settings.sites:
+                if cancel and cancel.is_set():
+                    return jobs
                 if site in blocked:
+                    if on_search:
+                        on_search(site, 0, None)
                     continue
                 df, err = _scrape_one(site, term, location, radius, remote, settings)
                 stats.searches[site] += 1
                 if err and _is_rate_limited(err):
                     log.warning("%s rate-limited (%s); waiting %ss and retrying once", site, err, RATE_LIMIT_WAIT)
-                    time.sleep(RATE_LIMIT_WAIT)
+                    _pause(RATE_LIMIT_WAIT, cancel)
+                    if cancel and cancel.is_set():
+                        return jobs
                     df, err = _scrape_one(site, term, location, radius, remote, settings)
                     if err and _is_rate_limited(err):
                         log.error("%s still rate-limited; skipping it for the rest of this run", site)
@@ -147,7 +171,9 @@ def search_category(cat: Category, settings: Settings, stats: RunStats,
                 log.info("[%s] '%s' @ %s -> %d jobs", site, term, label, n)
                 if df is not None:
                     jobs += [_to_job(r, cat, term, label) for r in df.to_dict("records")]
-                time.sleep(settings.pause_for(site))
+                if on_search:
+                    on_search(site, n, err)
+                _pause(settings.pause_for(site), cancel)
     return jobs
 
 

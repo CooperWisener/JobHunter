@@ -3,10 +3,11 @@ from __future__ import annotations
 
 import logging
 from collections import Counter
+from collections.abc import Callable
 from datetime import date
 
 from jobhunter.categorize import categorize
-from jobhunter.config import Category, Config
+from jobhunter.config import Category, Config, Settings
 from jobhunter.dedupe import SeenStore, dedupe_run, fuzzy_key
 from jobhunter.filters import drop_reason
 from jobhunter.levels import UNCLEAR, classify
@@ -32,12 +33,12 @@ def collect(cfg: Config, cats: list[Category], stats: RunStats) -> list[Job]:
     return jobs
 
 
-def set_levels(jobs: list[Job], cfg: Config) -> None:
+def set_levels(jobs: list[Job], settings_for: Callable[[Job], Settings]) -> None:
     """Set each job's level. A copy with no usable info borrows the level from the
     same job on another site, so it can't slip past the level filter as "Unclear"."""
     known: dict[str, Job] = {}
     for job in jobs:
-        job.level, job.level_basis, job.experience_needed = classify(job, cfg.settings_for(job.category))
+        job.level, job.level_basis, job.experience_needed = classify(job, settings_for(job))
         if job.level != UNCLEAR:
             known.setdefault(fuzzy_key(job), job)
     for job in jobs:
@@ -63,7 +64,7 @@ def process(raw: list[Job], cfg: Config, cats: list[Category], stats: RunStats,
         job.category, job.match_score = m.category, m.score
         matched.append(job)
 
-    set_levels(matched, cfg)
+    set_levels(matched, lambda job: cfg.settings_for(job.category))
     level_drops: list[str] = []
     for job in matched:
         job.date_collected = date.today()

@@ -123,3 +123,14 @@ def test_same_posting_under_two_company_names():
     other_city = make_job(company="Amazon.com", location="Denver, CO", description=text)
     kept, dupes = dedupe_run([a, b, other_city])
     assert (len(kept), dupes) == (2, 1)
+
+
+@pytest.mark.parametrize("title,searched,expected", [
+    ("RN Case Manager", "Registered Nurse", "Entry"), ("Project Manager", "Project Manager", "Entry"),
+    ("Senior Project Manager", "Project Manager", "Senior"), ("Restaurant Manager", "Restaurant Manager", "Entry"),
+    ("Restaurant Manager", "Cook", "Senior"), ("Solutions Architect", "Solutions Architect", "Entry"),
+    ("Staff Accountant", "Accountant", "Entry"), ("Senior Data Analyst", "Senior Data Analyst", "Senior"),
+])
+def test_role_names_are_not_seniority(cfg, title, searched, expected):
+    s = cfg.defaults.model_copy(update={"searched_title": searched})
+    assert classify(make_job(title, description="1+ years of experience"), s)[0] == expected

@@ -10,6 +10,7 @@ from datetime import date
 from jobhunter.config import Settings
 from jobhunter.experience import years_needed
 from jobhunter.models import Job
+from jobhunter.salary import annual_range
 from jobhunter.sources.ats_src import match_metro
 from jobhunter.text import has_phrase, norm
 
@@ -44,6 +45,13 @@ def posted_within(job: Job, s: Settings, today: date | None = None) -> str | Non
     return f"older than {s.posted_within_days} days" if age > s.posted_within_days else None
 
 
+def min_salary(job: Job, s: Settings) -> str | None:
+    pay = annual_range(job.min_amount, job.max_amount, job.interval)
+    if s.min_salary and pay and pay[1] < s.min_salary:
+        return f"pays under ${s.min_salary:,}"
+    return None
+
+
 def remote_setting(job: Job, s: Settings) -> str | None:
     if s.remote == "no" and job.is_remote:
         return "remote (remote: no)"
@@ -67,7 +75,7 @@ def job_type(job: Job, s: Settings) -> str | None:
     return None
 
 
-FILTERS = [title_excludes, remote_setting, outside_area, job_type, posted_within, max_experience, level]
+FILTERS = [title_excludes, remote_setting, outside_area, job_type, posted_within, max_experience, min_salary, level]
 
 
 def drop_reason(job: Job, s: Settings) -> str | None:

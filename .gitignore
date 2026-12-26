@@ -2,11 +2,14 @@
 .env
 *.json
 !config.example.json
+!/web/*.json
+!/jobhunter/data/*.json
 
 # Local state and outputs
-data/
-logs/
-output/
+/data/
+/logs/
+/output/
+node_modules/
 *.csv
 
 # Python

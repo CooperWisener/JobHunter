@@ -24,6 +24,10 @@ MID, LIKELY_EXPERIENCED, SENIOR = "Mid", "Likely experienced", "Senior"
 
 # Titles are normalized first (lowercase, no punctuation).
 _TITLE_SENIOR = re.compile(r"\b(senior|sr|staff|principal|lead|director|manager|supervisor|head|vp|vice president|architect)\b")
+# Roles that aren't senior just because of their name.
+_MANAGER_ROLES = re.compile(r"\b(?:case|care|account|project|product|program|property|community|office|"
+                            r"customer success|social media|relationship|campaign) manager\b|\bstaff (?:nurse|rn|accountant)\b")
+_ROLE_NAMES = {"director", "manager", "supervisor", "head", "architect"}
 _TITLE_ENTRY = re.compile(r"\b(entry level|junior|jr|new grad|new graduate|recent graduate|graduate|apprentice|trainee|early career)\b")
 _TITLE_MID = re.compile(r"\b(mid level|intermediate|experienced)\b")
 _ROLE = r"(?:analyst|administrator|admin|consultant|specialist|associate|coordinator|level)"
@@ -101,6 +105,15 @@ def _from_clues(job: Job, text: str) -> tuple[str, str]:
     return UNCLEAR, "No level or years stated" if text else "No description available"
 
 
+def _senior_word(title: str, searched: str) -> str | None:
+    """The word that marks a title as senior, unless it's just the name of the role."""
+    role = _ROLE_NAMES & set(norm(searched).split())
+    for m in _TITLE_SENIOR.finditer(_MANAGER_ROLES.sub(" ", title)):
+        if m.group(1) not in role:
+            return m.group(1)
+    return None
+
+
 def classify(job: Job, s: Settings) -> tuple[str, str, str]:
     """(level, why, experience needed) for one job."""
     title = norm(job.title)
@@ -108,8 +121,8 @@ def classify(job: Job, s: Settings) -> tuple[str, str, str]:
     years = years_needed(job.description)
     needed = str(years) if years else "Not listed"
 
-    if m := _TITLE_SENIOR.search(title):
-        return SENIOR, f"Title: '{m.group(1)}'", needed
+    if word := _senior_word(title, s.searched_title):
+        return SENIOR, f"Title: '{word}'", needed
     if m := _TITLE_ENTRY.search(title):
         return ENTRY, f"Title: '{m.group(1)}'", needed
     if years:

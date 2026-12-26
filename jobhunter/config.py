@@ -44,9 +44,11 @@ class Settings(BaseModel):
     pause_seconds: float = 3
     exclude_title_keywords: list[str] = Field(default_factory=list)
     levels: list[str] = Field(default_factory=lambda: list(LEVELS))
+    searched_title: str = ""   # web app only: "Project Manager" makes "manager" the role, not a sign of seniority
     entry_max_years: float = 2
     senior_min_years: float = 6
     max_years_experience: int | None = None
+    min_salary: int | None = None      # per year; jobs with no listed pay are kept
     min_category_score: float = 4
     archive_after_days: int | None = 30
     ai_fallback: bool = False
