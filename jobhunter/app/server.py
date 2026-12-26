@@ -15,6 +15,7 @@ from starlette.concurrency import run_in_threadpool
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from jobhunter.app.export import filename, to_csv, to_xlsx
+from jobhunter.app.forms import FRAME_SOURCES, find_form
 from jobhunter.app.profile import MAX_RESUME_BYTES, BadResume, Notes, Profile, read_resume, resume_type, suggest_from_resume
 from jobhunter.app.searches import Busy, SearchManager
 from jobhunter.app.store import MAX_RESUMES, Store
@@ -25,7 +26,7 @@ STATIC = Path(__file__).parent / "static"
 LOCAL = ("127.0.0.1", "localhost")
 HEADERS = {
     "Content-Security-Policy": "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; "
-                               "object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'",
+                               f"frame-src {FRAME_SOURCES}; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'",
     "X-Frame-Options": "DENY",
     "X-Content-Type-Options": "nosniff",
 }
@@ -132,6 +133,10 @@ def create_app(db_path: str | Path = ROOT / "data/app.db", search=search_once) -
     def unsave(saved_id: int) -> list[dict]:
         store.delete_saved(saved_id)
         return store.saved()
+
+    @app.get("/api/searches/{search_id}/jobs/{job_id}/form")
+    def employer_form(search_id: str, job_id: str) -> dict:
+        return find_form(find_job(search_id, job_id)["link"])
 
     @app.get("/api/applications")
     def applications() -> list[dict]:

@@ -11,6 +11,7 @@ from contextlib import closing
 from datetime import date, datetime
 from pathlib import Path
 
+from jobhunter.app.forms import may_have_form
 from jobhunter.dedupe import opening_key
 
 KEEP_SEARCHES = 20
@@ -75,7 +76,7 @@ class Store:
         with closing(self._open()) as db:
             r = db.execute("SELECT * FROM searches WHERE id = ?", (search_id,)).fetchone()
         return r and {"id": r["id"], "request": json.loads(r["request"]), "finished_at": r["finished_at"],
-                      **json.loads(r["summary"]), "jobs": self._mark_applied(json.loads(r["jobs"]))}
+                      **json.loads(r["summary"]), "jobs": [j | {"form": may_have_form(j["link"])} for j in self._mark_applied(json.loads(r["jobs"]))]}
 
     # ---------- jobs applied to ----------
 

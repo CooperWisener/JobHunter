@@ -35,6 +35,8 @@ export interface Job {
   source: string;
   description: string;
   link: string;
+  /** The link is to a site whose application form might open inside the app. */
+  form: boolean;
   application: Pick<Application, "id" | "applied_on" | "notes"> | null;
 }
 

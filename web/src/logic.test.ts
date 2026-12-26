@@ -5,7 +5,7 @@ import type { Job, Profile } from "./types";
 const job = (over: Partial<Job>): Job => ({
   id: "x", match: 90, title: "Data Analyst", searched_title: "Data Analyst", company: "Acme", location: "Chicago, IL", level: "Entry",
   level_reason: "", experience: "Not listed", pay: "", pay_sort: null, date_posted: null, date_collected: null,
-  source: "Indeed", description: "", link: "", application: null, ...over,
+  source: "Indeed", description: "", link: "", form: false, application: null, ...over,
 });
 const ids = (jobs: Job[]) => jobs.map((j) => j.id).join("");
 

@@ -1,12 +1,14 @@
 import { useEffect, useRef, useState } from "react";
 import { api } from "./api";
 import { CopyRow } from "./CopyRow";
+import { EmployerForm, useEmployerForm } from "./EmployerForm";
 import { DownloadIcon, LinkIcon, PrevIcon } from "./icons";
 import { dateText, kitGroups } from "./logic";
 import { NotesBox } from "./NotesBox";
 import type { Job, Kit, Tracking } from "./types";
 
 interface Props { job: Job; kit: Kit | null; track: Tracking; onBack: () => void }
+interface FormProps extends Props { searchId: string; onFormOpen: (open: boolean) => void }
 
 /** Your saved answers next to a job, ready to copy into the employer's form. You always submit it yourself. */
 export function ApplyPanel({ job: j, kit, track, onBack }: Props) {
@@ -28,14 +30,55 @@ export function ApplyPanel({ job: j, kit, track, onBack }: Props) {
   );
 }
 
-function Answers({ kit }: { kit: Kit | null }) {
+/** Trial: the employer's own form beside your answers, when the employer allows it. */
+export function ApplyInApp({ job: j, kit, track, searchId, onBack, onFormOpen }: FormProps) {
+  const form = useEmployerForm(searchId, j);
+  const [view, setView] = useState<"form" | "answers">("form"); // on narrow screens there's only room for one
+  const heading = useRef<HTMLHeadingElement>(null);
+  const shown = form.state === "shown";
+  useEffect(() => heading.current?.focus(), [j.id]);
+  useEffect(() => { onFormOpen(shown); return () => onFormOpen(false); }, [shown, onFormOpen]);
+
+  return (
+    <>
+      <div className={shown ? "with-form" : "no-form"} data-view={view}>
+        {shown && (
+          <div className="tabs" role="group" aria-label="Show">
+            <button type="button" aria-pressed={view === "form"} onClick={() => setView("form")}>Form</button>
+            <button type="button" aria-pressed={view === "answers"} onClick={() => setView("answers")}>Your answers</button>
+          </div>
+        )}
+        <div className="panel-body">
+          <button type="button" className="button plain back" onClick={onBack}><PrevIcon />Job details</button>
+          <h2 id="panel-title" ref={heading} tabIndex={-1}>Apply to {j.title}</h2>
+          <p className="panel-company">{[j.company, j.location].filter(Boolean).join(", ")}</p>
+          <p className="note" role="status">{
+            form.state === "checking" ? "Checking whether this employer's form can open here."
+              : shown ? "This is the employer's own form, and JobHunter can't see what you type in it. Review it and submit it yourself. Showing forms here is new, so make sure you get a confirmation."
+                : `${form.reason} Open the listing to apply there.`}</p>
+          {form.state !== "checking" && (
+            <a className={shown ? "button" : "button primary"} href={j.link} target="_blank" rel="noopener noreferrer">
+              {shown ? "Open in a new tab instead" : "Open the listing"}<LinkIcon /><span className="sr">(opens a new tab)</span></a>
+          )}
+          <Answers kit={kit} newTab={shown} />
+        </div>
+        {shown && <EmployerForm url={form.url} company={j.company} />}
+      </div>
+      <DidYouApply key={j.id} job={j} track={track} onBack={onBack} />
+    </>
+  );
+}
+
+/** `newTab` keeps a half-filled form open while the profile is edited. */
+function Answers({ kit, newTab }: { kit: Kit | null; newTab?: boolean }) {
+  const target = newTab ? "_blank" : undefined;
   const groups = kit ? kitGroups(kit.profile) : [];
   if (!kit || (!groups.length && !kit.resumes.length)) {
     return (
       <div className="empty">
         <h3>Your answers will show up here</h3>
         <p>Save your contact details, resume and common answers once, and copy them into every application.</p>
-        <a className="button primary" href="#/profile">Set up your profile</a>
+        <a className="button primary" href="#/profile" target={target}>Set up your profile</a>
       </div>
     );
   }
@@ -56,7 +99,7 @@ function Answers({ kit }: { kit: Kit | null }) {
       {groups.map((g) => (
         <section key={g.title}><h3>{g.title}</h3>{g.rows.map(([label, value], i) => <CopyRow key={i} label={label} value={value} />)}</section>
       ))}
-      <p className="hint"><a href="#/profile">Edit your profile</a></p>
+      <p className="hint"><a href="#/profile" target={target}>Edit your profile</a></p>
     </div>
   );
 }
