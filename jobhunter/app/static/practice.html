@@ -10,6 +10,9 @@
     fieldset { padding: 0; border: 0; } fieldset label { display: inline-block; margin: .25rem 1rem 0 0; font-weight: 400; }
     input:not([type=radio], [type=checkbox]), select, textarea { box-sizing: border-box; width: 100%; min-height: 2.75rem; padding: .5rem; font: inherit; }
     .check { font-weight: 400; }
+    .hint { margin: .25rem 0 0; color: #475569; font-size: .9rem; }
+    [role=listbox] { margin: 0; padding: 0; border: 1px solid #94a3b8; list-style: none; } [role=listbox]:empty { display: none; }
+    [role=option] { padding: .5rem; cursor: pointer; } [role=option]:hover { background: #e0f2fe; }
   </style>
 </head>
 <body>
@@ -24,6 +27,16 @@
     <label for="state">State</label><select id="state"><option>Select</option><option>Colorado</option><option>Illinois</option><option>Minnesota</option><option>Washington</option><option>Wisconsin</option></select>
     <label for="resume">Resume *</label><input id="resume" type="file" accept=".pdf,.docx">
     <label for="li">LinkedIn profile</label><input id="li" type="url">
+    <fieldset class="education"><legend>Education</legend>
+      <label for="school-0" style="display:block">School</label>
+      <input id="school-0" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="schools" autocomplete="off" placeholder="Start typing">
+      <ul id="schools" role="listbox" aria-label="Schools"></ul>
+      <p class="hint">You have to search this list and pick from it, as on many real forms. It has only a few schools.</p>
+      <label for="degree-0" style="display:block">Degree</label><select id="degree-0"><option>Select</option><option>High School</option><option>Associate's Degree</option><option>Bachelor's Degree</option><option>Master's Degree</option><option>Doctor of Philosophy (Ph.D.)</option></select>
+      <label for="discipline-0" style="display:block">Field of study</label><input id="discipline-0">
+      <label for="start-year-0" style="display:block">Start date year</label><input id="start-year-0" inputmode="numeric">
+    </fieldset>
+    <label for="heard">How did you hear about this job?</label><input id="heard">
     <fieldset><legend>Are you authorized to work in the United States? *</legend><label><input type="radio" name="auth"> Yes</label><label><input type="radio" name="auth"> No</label></fieldset>
     <fieldset><legend>Do you now, or will you in the future, require visa sponsorship? *</legend><label><input type="radio" name="visa"> Yes</label><label><input type="radio" name="visa"> No</label></fieldset>
     <label for="move">Are you willing to relocate?</label><select id="move"><option>No answer</option><option>Yes</option><option>No</option></select>
@@ -35,5 +48,6 @@
     <label for="gender">Gender</label><select id="gender"><option>Decline to answer</option><option>Female</option><option>Male</option></select>
     <label class="check"><input type="checkbox"> I certify that my answers are true *</label>
   </main>
+  <script src="/practice.js"></script>
 </body>
 </html>

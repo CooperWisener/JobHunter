@@ -70,6 +70,7 @@ class Profile(BaseModel):
     needs_sponsorship: YesNo = ""
     start_date: Line = ""
     pay: Line = ""
+    heard_about: Line = ""
     relocate: YesNoMaybe = ""
     travel: YesNoMaybe = ""
     answers: list[Answer] = []

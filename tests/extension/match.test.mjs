@@ -5,7 +5,7 @@ import { test } from "node:test";
 import "../../extension/match.js";
 import "../../extension/policy.js";
 
-const { answer, pick, shape } = globalThis.JobHunterMatch;
+const { answer, pick, sameSchool, searches, shape, when } = globalThis.JobHunterMatch;
 const { blocked, isFormSite } = globalThis.JobHunterPolicy;
 const P = { first_name: "Jordan", last_name: "Lee", preferred_name: "Jo", email: "jordan@example.com", phone: "555-0100", street: "1 Main St", city: "Madison",
   state: "WI", zip: "53703", country: "United States", linkedin: "linkedin.com/in/jordan", github: "", website: "jordan.example", skills: "SQL",
@@ -24,7 +24,7 @@ test("boxes get the right detail, however the label is written", () => {
 
 test("similar-looking boxes are left alone", () => {
   for (const label of ["Company name", "Who referred you to this position? Enter their first and last name here.", "If you were referred by one of our current employees, please list their name:",
-    "Emergency contact phone", "Twitter URL", "How did you hear about this job?", "GitHub URL", "From where do you intend to work?", "Are you currently located in the US?",
+    "Emergency contact phone", "Twitter URL", "How did you hear about this job?", "GitHub URL", "From where do you intend to work?", "Have you previously worked for Acme?", "Twitter", "Home Address Line 2",
     "Please list the state that you plan to be physically located in while employed with our company?"]) assert.equal(val(label), undefined, label);
 });
 
@@ -70,6 +70,72 @@ test("options must say the same thing", () => {
   assert.equal(pick(["Yes", "No"], "Maybe"), -1);
   assert.equal(pick(["Select...", "Washington", "Wisconsin"], "WI", "state"), 2);
   assert.equal(pick(["United Kingdom +44", "United States +1"], "USA", "country"), 1);
+});
+
+const S = { ...P, heard_about: "Indeed", work: [{ employer: "Acme", title: "Analyst", location: "Madison, WI", start: "06/2023", end: "Present", description: "Reports" }],
+  education: [{ school: "UW-Madison", degree: "B.S.", subject: "Data Science", start: "09/23", end: "05/99" }] };
+
+test("the same detail, asked in other words", () => {
+  for (const [q, want] of [["U.S. State of Residence *", "WI"], ["Which U.S. State or Canadian Province do you reside in?", "WI"], ["What's your postal code?", "53703"], ["What country are you based in?", "United States"],
+    ["Are you currently located in the US?", "Yes"], ["What is your legal first name?", "Jordan"], ["Most recent employer", "Acme"], ["What are your base salary expectations for this position?", P.pay], ["Please provide your LinkedIn URL", P.linkedin],
+    ["How did you hear about this job?*", "Indeed"], ["How did you first learn about Affirm as an employer?", "Indeed"], ["Field of Study", "Data Science"], ["Degree", "B.S."]]) assert.equal(answer(q, S).value, want, q);
+  assert.equal(answer("Are you currently located in the US?", { ...S, country: "Canada" }).value, "No");
+  assert.equal(answer("Are you currently located in the US?", { ...S, country: "" }).value, undefined);
+  assert.equal(answer("If you do require sponsorship for work authorization, please list the type of support you need", S).value, undefined);
+  assert.equal(answer("Please tell us: why do you want this job?", S).value, undefined);
+});
+
+test("rows of schools and jobs", () => {
+  const edu = (q, row = 0) => answer(q, S, { section: "education", row }).value, job = (q, row = 0) => answer(q, S, { section: "work", row }).value;
+  assert.deepEqual(["School*", "Degree", "Discipline", "Start date month", "Start date year"].map((q) => edu(q)), ["UW-Madison", "B.S.", "Data Science", "September", "2023"]);
+  assert.deepEqual(["Company name*", "Title*", "Start date month*", "Start date year*", "End date year*", "Location"].map((q) => job(q)), ["Acme", "Analyst", "June", "2023", undefined, "Madison, WI"]);
+  assert.equal(edu("School", 1), undefined);
+  for (const q of ["Name", "Phone number", "City"]) assert.equal(job(q), undefined, q);
+  assert.equal(job("Are you legally authorized to work in the United States?"), "Yes");
+  assert.ok(answer("What's your highest level of education completed?", { ...S, education: [{ ...S.education[0], end: "" }] }, { section: "education", row: 0 }).check);
+});
+
+test("education still in progress isn't called completed", () => {
+  const now = new Date().getFullYear(), at = (end) => ({ ...S, education: [{ ...S.education[0], end }] });
+  assert.equal(answer("What is your highest level of education completed?", at(`05/${now + 1}`)).value, undefined);
+  assert.equal(answer("What is your highest level of education completed?", at("")).value, undefined);
+  assert.equal(answer("What is your highest level of education completed?", at("05/2020")).value, "B.S.");
+  assert.equal(answer("What is your expected graduation date?", at("05/2027")).value, "May 2027");
+});
+
+test("dates are read only when they're clear", () => {
+  const now = new Date(2026, 11, 26);
+  for (const [t, y, m] of [["09/23", 2023, 9], ["05/27", 2027, 5], ["6/2023", 2023, 6], ["2023-09", 2023, 9], ["Sept 2023", 2023, 9], ["2023", 2023, 0], ["06/98", 1998, 6]]) assert.deepEqual(when(t, now), { month: m, year: y }, t);
+  for (const t of ["", "Present", "13/2023", "soon", "Foo 2023"]) assert.equal(when(t, now), null, t);
+});
+
+test("schools match by name, never by a lookalike", () => {
+  for (const [a, b] of [["UW-Madison", "University of Wisconsin - Madison"], ["University of Wisconsin-Madison", "University of Wisconsin - Madison"], ["UC Berkeley", "University of California, Berkeley"], ["UT Austin", "The University of Texas at Austin"],
+    ["Georgia Institute of Technology", "Georgia Institute of Technology (GT)"]]) assert.ok(sameSchool(a, b), a);
+  for (const [a, b] of [["UW-Madison", "James Madison University"], ["UW-Madison", "University of Wisconsin - Milwaukee"], ["University of Wisconsin", "University of Wisconsin - Madison"], ["UM", "University of Miami"], ["MIT", "Manipal Institute of Technology"],
+    ["Washington University", "University of Washington"]]) assert.ok(!sameSchool(a, b), `${a} / ${b}`);
+  assert.deepEqual(searches("UW-Madison", "school"), ["UW-Madison", "madison"]);
+  assert.equal(pick(["James Madison University", "University of Wisconsin - Madison"], "UW-Madison", "school"), 1);
+});
+
+test("degrees, months and cities as each site lists them", () => {
+  const list = ["High School", "Associate's Degree", "Bachelor's Degree", "Master's Degree", "Master of Business Administration (M.B.A.)", "Doctor of Philosophy (Ph.D.)", "Other"];
+  for (const [mine, want] of [["B.S.", 2], ["BA", 2], ["Bachelor of Science", 2], ["MBA", 4], ["M.S.", 3], ["PhD", 5], ["Certificate", -1]]) assert.equal(pick(list, mine, "degree"), want, mine);
+  assert.equal(pick(["Bachelor of Arts", "Bachelor of Science"], "B.S.", "degree"), 1);
+  assert.equal(pick(["Bachelor of Arts", "Bachelor of Fine Arts"], "B.S.", "degree"), -1);
+  assert.equal(pick(["Aug", "Sep", "Oct"], "September", "month"), 1);
+  assert.equal(pick(["08 - August", "09 - September"], "September", "month"), 1);
+  assert.equal(pick(["Madison, Wisconsin, United States", "Madison, Virginia, United States"], "Madison, WI", "location"), 0);
+  assert.equal(pick(["Madison, WI, USA"], "Madison, WI", "location"), 0);
+  assert.equal(pick(["Madison, AL, USA", "Madisonville, WI, USA"], "Madison, WI", "location"), -1);
+  assert.equal(pick(["(US) Washington", "(US) Wisconsin"], "WI", "state"), 1);
+  assert.equal(pick(["Afghanistan+93", "United States+1"], "United States", "country"), 1);
+});
+
+test("a longer Yes or No counts only when it adds no condition", () => {
+  assert.equal(pick(["Yes, I currently need visa sponsorship", "Yes, I may need it later", "No, I do not and will not require sponsorship", "I am unsure"], "No"), 2);
+  assert.equal(pick(["Yes", "No, but I may later"], "No"), -1);
+  assert.equal(pick(["Yes, no restriction.", "Yes, but I will need sponsorship", "No"], "Yes"), -1);
 });
 
 test("values fit the box", () => {

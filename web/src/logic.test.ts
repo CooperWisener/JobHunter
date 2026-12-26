@@ -79,7 +79,7 @@ it("groups saved answers and skips blanks", () => {
   const p = { first_name: "Jo", last_name: "Lee", phone: "", work_authorized: "Yes", needs_sponsorship: "Yes", skills: " ",
     answers: [{ question: "Why?", answer: "Because" }], work: [{ title: "Analyst", employer: "Acme" }], education: [] };
   const blank = Object.fromEntries(["preferred_name", "email", "street", "city", "state", "zip", "country", "linkedin", "github", "website",
-    "start_date", "pay", "relocate", "travel", "cover_letter"].map((k) => [k, ""]));
+    "start_date", "pay", "heard_about", "relocate", "travel", "cover_letter"].map((k) => [k, ""]));
   const work = { location: "", start: "", end: "", description: "" };
   expect(kitGroups({ ...blank, ...p, work: [{ ...p.work[0], ...work }] } as unknown as Profile)).toEqual([
     { title: "Contact details", rows: [["Full name", "Jo Lee"], ["First name", "Jo"], ["Last name", "Lee"]] },

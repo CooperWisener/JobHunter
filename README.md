@@ -61,7 +61,9 @@ The JobHunter extension fills in application forms from your profile, in Chrome,
 - It was built for Greenhouse, Lever, Ashby, Workable and JazzHR forms. It can try other sites, with mixed results. Workday isn't supported yet.
 - It stays off on LinkedIn, Indeed, Glassdoor and GovernmentJobs.com, because their terms ban this or probably do. Other employers' terms are mostly unclear.
 - It never submits a form, ticks a checkbox, or changes a box that already has something in it. It leaves questions about age, race, gender, disability, veteran status, criminal history and legal agreements to you.
+- It searches drop-down lists, such as school, degree and city, and picks an entry only when it clearly means the same thing. To do that, it types your answer into the site's own search box. Write your school's full name in your profile, because some short forms can't be matched.
 - When a question is worded in a way that could make a saved answer untrue, it leaves the box for you.
+- For a question you keep seeing, add it under **Your own answers** on the Profile page, worded the way the forms ask it.
 - **Some sites receive your resume as soon as it's attached, before you submit.** Choose **Don't attach a resume** if you're only looking.
 - It keeps its own unencrypted copy of your profile and resumes in your browser. **Remove my details from this extension** deletes it.
 

@@ -105,6 +105,7 @@ export function ProfilePage({ kit, onKit }: Props) {
           <Choice options={["Yes", "No"]} label={PROFILE_LABELS.needs_sponsorship!} value={draft.needs_sponsorship} onChange={(v) => set({ needs_sponsorship: v })} />
           {text("start_date", { placeholder: "Two weeks after an offer" })}
           {text("pay", { placeholder: "$60,000 to $70,000 a year" })}
+          {text("heard_about", { placeholder: "Indeed", hint: "Where you usually find jobs. Many forms ask." })}
           <Choice options={["Yes", "No", "Maybe"]} label={PROFILE_LABELS.relocate!} value={draft.relocate} onChange={(v) => set({ relocate: v })} />
           <Choice options={["Yes", "No", "Maybe"]} label={PROFILE_LABELS.travel!} value={draft.travel} onChange={(v) => set({ travel: v })} />
         </div>
@@ -134,7 +135,7 @@ export function ProfilePage({ kit, onKit }: Props) {
       <Rows title="Education" add="Add a school" rows={draft.education} blank={BLANK_SCHOOL}
         name={(s, i) => s.school || `School ${i + 1}`} onChange={(education) => set({ education })}
         render={(s, edit) => <>
-          <Box label="School" value={s.school} onChange={(school) => edit({ school })} />
+          <Box label="School" value={s.school} hint="Use the full name, as forms list it" onChange={(school) => edit({ school })} />
           <Box label="Degree" value={s.degree} onChange={(degree) => edit({ degree })} />
           <Box label="Field of study" value={s.subject} onChange={(subject) => edit({ subject })} />
           <div className="pair">

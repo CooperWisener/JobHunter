@@ -116,7 +116,7 @@ export const PROFILE_LABELS: Partial<Record<keyof Profile, string>> = {
   street: "Street address", city: "City", state: "State", zip: "ZIP code", country: "Country",
   linkedin: "LinkedIn", github: "GitHub", website: "Website or portfolio",
   work_authorized: "Authorized to work in the US?", needs_sponsorship: "Need visa sponsorship, now or later?",
-  start_date: "Earliest start date", pay: "Pay expectations", relocate: "Willing to relocate?", travel: "Willing to travel?",
+  start_date: "Earliest start date", pay: "Pay expectations", heard_about: "How did you hear about the job?", relocate: "Willing to relocate?", travel: "Willing to travel?",
   skills: "Skills", cover_letter: "Cover letter template",
 };
 
@@ -148,7 +148,7 @@ export function kitGroups(p: Profile): KitGroup[] {
       ["Full name", p.first_name && p.last_name ? `${p.first_name} ${p.last_name}` : ""],
       ...pick("first_name", "last_name", "preferred_name", "email", "phone", "street", "city", "state", "zip", "country")] },
     { title: "Links", rows: pick("linkedin", "github", "website") },
-    { title: "Common questions", rows: pick("work_authorized", "needs_sponsorship", "start_date", "pay", "relocate", "travel") },
+    { title: "Common questions", rows: pick("work_authorized", "needs_sponsorship", "start_date", "pay", "heard_about", "relocate", "travel") },
     { title: "Your own answers", rows: p.answers.map((a) => [a.question || "Answer", a.answer]) },
     ...p.work.map((w, i): KitGroup => ({ title: `Work history ${i + 1}`, rows: [
       ["Job title", w.title], ["Employer", w.employer], ["Location", w.location], ["Start", w.start], ["End", w.end], ["What you did", w.description]] })),
