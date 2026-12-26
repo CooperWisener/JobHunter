@@ -1,6 +1,6 @@
 import pytest
 
-from jobhunter.matching import CLOSENESS, fix_spelling, title_match, words
+from jobhunter.matching import CLOSENESS, fix_spelling, matched_spans, title_match, words
 
 
 @pytest.mark.parametrize("search,title", [
@@ -64,3 +64,9 @@ def test_spelling_fixed(typed, sent):
 ])
 def test_correct_titles_are_not_changed(title):
     assert fix_spelling(title) == title
+
+
+def test_highlighted_words():
+    title = "Sr. Salesforce Admin (Remote), Tax Team"
+    assert [title[a:b] for a, b in matched_spans("SFDC Administrator", title)] == ["Salesforce", "Admin"]
+    assert matched_spans("Data Analyst", "Truck Driver") == []

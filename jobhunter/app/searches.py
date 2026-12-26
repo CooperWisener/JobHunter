@@ -7,6 +7,7 @@ import uuid
 from dataclasses import asdict, dataclass, field
 
 from jobhunter.app.store import Store
+from jobhunter.matching import matched_spans
 from jobhunter.models import Job
 from jobhunter.salary import annual_range, salary_text
 from jobhunter.search import Progress, SearchRequest, search_once
@@ -23,7 +24,8 @@ def job_row(job: Job) -> dict:
     pay = annual_range(job.min_amount, job.max_amount, job.interval)
     link = job.apply_url or job.job_url
     return {
-        "id": job.job_id, "match": round(job.match_score), "title": job.title, "company": job.company,
+        "id": job.job_id, "match": round(job.match_score), "title": job.title,
+        "marks": matched_spans(job.category, job.title) if job.category else [], "company": job.company,
         "location": job.location, "level": job.level, "level_reason": job.level_basis,
         "experience": job.experience_needed,
         "pay": salary_text(job.min_amount, job.max_amount, job.interval, job.currency, job.salary_source),

@@ -102,7 +102,7 @@ def create_app(db_path: str | Path = ROOT / "data/app.db", search=search_once) -
             by_id = {j["id"]: j for j in jobs}
             jobs = [by_id[i] for i in dict.fromkeys(req.ids) if i in by_id]
         body, kind = (to_xlsx(jobs), XLSX) if req.format == "xlsx" else (to_csv(jobs), "text/csv; charset=utf-8")
-        name = filename(found["request"]["title"], found["finished_at"], req.format)
+        name = filename(found["searched"], found["finished_at"], req.format)
         return Response(body, media_type=kind, headers={"Content-Disposition": f'attachment; filename="{name}"'})
 
     @app.get("/api/saved")

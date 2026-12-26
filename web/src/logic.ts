@@ -1,0 +1,83 @@
+import type { Job, SearchForm } from "./types";
+
+export const BLANK: SearchForm = {
+  title: "", cities: [], radius: 25, remote: "yes", levels: ["entry"], include_unclear: true,
+  posted_within_days: 14, job_type: null, min_salary: null, exclude_words: [],
+  sites: ["indeed", "glassdoor"], closeness: "similar", results_per_search: 25,
+};
+export const MAX_CITIES = 3;
+
+/** Rough wait in seconds. Sites are searched at the same time, so the slowest one decides. */
+export function estimateSeconds(f: SearchForm): number {
+  const places = (f.remote === "only" ? 0 : f.cities.length) + (f.remote === "no" ? 0 : 1);
+  return places * (f.sites.includes("linkedin") ? 30 : 8);
+}
+
+export type SortKey = "match" | "title" | "company" | "location" | "level" | "experience" | "pay_sort" | "date_posted" | "source";
+export interface Sort { key: SortKey; desc: boolean }
+/** Numbers and dates start with the highest or newest first; words start from A. */
+export const startsDescending = (key: SortKey) => key === "match" || key === "pay_sort" || key === "date_posted";
+
+const LEVEL_ORDER = ["Entry", "Likely entry", "Mid", "Likely experienced", "Senior", "Unclear"];
+
+function sortValue(j: Job, key: SortKey): string | number | null {
+  if (key === "level") return LEVEL_ORDER.indexOf(j.level);
+  if (key === "experience") {
+    if (j.experience.startsWith("None")) return 0;
+    const n = parseFloat(j.experience);
+    return Number.isNaN(n) ? null : j.experience.includes("month") ? n / 12 : n;
+  }
+  const v = j[key];
+  return typeof v === "string" ? v.toLowerCase() || null : v;
+}
+
+export function sortJobs(jobs: Job[], { key, desc }: Sort): Job[] {
+  return [...jobs].sort((a, b) => {
+    const x = sortValue(a, key), y = sortValue(b, key);
+    if (x === y) return b.match - a.match;
+    if (x === null) return 1; // blanks go last either way
+    if (y === null) return -1;
+    return (x < y ? -1 : 1) * (desc ? -1 : 1);
+  });
+}
+
+export function filterJobs(jobs: Job[], text: string, level: string): Job[] {
+  const words = text.toLowerCase().split(/\s+/).filter(Boolean);
+  return jobs.filter((j) => {
+    if (level && j.level !== level) return false;
+    const all = `${j.title} ${j.company} ${j.location} ${j.source}`.toLowerCase();
+    return words.every((w) => all.includes(w));
+  });
+}
+
+export function postedText(iso: string | null, today = new Date()): string {
+  if (!iso) return "Not listed";
+  const [y, m, d] = iso.split("-").map(Number);
+  const days = Math.round((Date.UTC(today.getFullYear(), today.getMonth(), today.getDate()) - Date.UTC(y, m - 1, d)) / 86_400_000);
+  return days <= 0 ? "Today" : days === 1 ? "Yesterday" : `${days} days ago`;
+}
+
+export interface Block { kind: "heading" | "text" | "list"; lines: string[] }
+
+/** Job sites send descriptions as rough markdown. Turn that into simple blocks of plain text. */
+export function parseDescription(raw: string): Block[] {
+  const blocks: Block[] = [];
+  const decode: Record<string, string> = { "&amp;": "&", "&nbsp;": " ", "&#xa;": "\n", "&lt;": "<", "&gt;": ">", "&quot;": '"', "&#39;": "'" };
+  const text = raw.replace(/&(amp|nbsp|lt|gt|quot|#39|#xa);/gi, (m) => decode[m.toLowerCase()] ?? m);
+  let gap = true;
+  for (const line of text.split("\n")) {
+    const s = line.trim();
+    if (!s || /^[-=_*]{3,}$/.test(s)) { gap = true; continue; }
+    const bullet = /^(?:[*+\-•])\s+(.*)$/.exec(s);
+    const heading = !bullet && (/^#{1,6}\s/.test(s) || /^\*\*[^*]+\*\*:?$/.test(s));
+    const clean = (bullet ? bullet[1] : s)
+      .replace(/^#{1,6}\s+/, "").replace(/\[([^\]]+)\]\([^)]*\)/g, "$1").replace(/\*\*|__/g, "").replace(/\\(.)/g, "$1").trim();
+    if (!clean) continue;
+    const kind = bullet ? "list" : heading ? "heading" : "text";
+    const last = blocks.at(-1);
+    if (last?.kind === kind && (kind === "list" || (kind === "text" && !gap))) last.lines.push(clean);
+    else blocks.push({ kind, lines: [clean] });
+    gap = false;
+  }
+  return blocks;
+}
