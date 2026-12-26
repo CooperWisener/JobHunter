@@ -1,7 +1,6 @@
-"""One search for any job titles, as the web app runs it.
+"""One search for any job titles.
 
-Unlike run.py, this doesn't use config.yaml's categories or remember past jobs:
-titles are matched by similarity (matching.py), and a repeated search shows everything.
+Titles are matched by similarity (matching.py), and a repeated search shows everything again.
 """
 from __future__ import annotations
 
@@ -16,15 +15,13 @@ from typing import Literal
 
 from pydantic import BaseModel, Field, field_validator, model_validator
 
-from jobhunter.config import Category, SearchLocation, Settings, SiteOverride
+from jobhunter.config import SearchLocation, Settings, SiteOverride
 from jobhunter.dedupe import dedupe_run
 from jobhunter.filters import drop_reason
-from jobhunter.levels import ENTRY, LIKELY_ENTRY, LIKELY_EXPERIENCED, MID, SENIOR, UNCLEAR
+from jobhunter.levels import ENTRY, LIKELY_ENTRY, LIKELY_EXPERIENCED, MID, SENIOR, UNCLEAR, set_levels
 from jobhunter.matching import CLOSENESS, fix_spelling, title_match
 from jobhunter.models import Job
-from jobhunter.pipeline import set_levels
-from jobhunter.runlog import RunStats
-from jobhunter.sources.jobspy_src import count_searches, search_category
+from jobhunter.sources.jobspy_src import count_searches, search_titles
 
 log = logging.getLogger("search")
 
@@ -179,7 +176,6 @@ def search_once(req: SearchRequest, progress: Progress | None = None,
     One site failing doesn't stop the others. If cancelled, returns what was found so far."""
     settings, progress = req.settings(), progress or Progress()
     progress.searched = req.searched()
-    cat = Category(tab="Web search", search_terms=progress.searched)
     progress.total = count_searches(settings) * len(progress.searched) * len(req.sites)
     lock = threading.Lock()
 
@@ -198,8 +194,8 @@ def search_once(req: SearchRequest, progress: Progress | None = None,
 
     def one_site(site: str) -> list[Job]:
         try:
-            return search_category(cat, settings.model_copy(update={"sites": [site]}), RunStats(), set(),
-                                   on_search, cancel, on_wait)
+            return search_titles(progress.searched, settings.model_copy(update={"sites": [site]}),
+                                 on_search, cancel, on_wait)
         except Exception:
             log.exception("%s failed", site)
             with lock:

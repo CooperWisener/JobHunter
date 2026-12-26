@@ -1,5 +1,5 @@
 from conftest import make_job
-from jobhunter.dedupe import SeenStore, dedupe_run, fuzzy_key, norm_company, norm_title, url_key
+from jobhunter.dedupe import dedupe_run, fuzzy_key, norm_company, norm_title, url_key
 
 
 def test_url_key_strips_tracking():
@@ -46,22 +46,3 @@ def test_different_locations_are_different_jobs():
     b = make_job("Data Analyst", "Acme", "Denver, CO", job_url="https://x.com/2")
     assert fuzzy_key(a) != fuzzy_key(b)
     assert len(dedupe_run([a, b])[0]) == 2
-
-
-def test_seen_store_across_runs(tmp_path):
-    db = tmp_path / "state.db"
-    store = SeenStore(db)
-    assert store.is_empty()
-    run1 = dedupe_run([make_job("Data Analyst", "Acme", job_url="https://indeed.com/viewjob?jk=1")])[0]
-    new, seen = store.filter_new(run1)
-    assert (len(new), seen) == (1, 0)
-    store.mark(new)
-    store.close()
-
-    store = SeenStore(db)  # next day
-    assert not store.is_empty()
-    again_other_site = make_job("Data Analyst", "ACME Inc", job_url="https://linkedin.com/jobs/view/12345678")
-    brand_new = make_job("Business Analyst", "Acme", job_url="https://indeed.com/viewjob?jk=2")
-    new, seen = store.filter_new(dedupe_run([again_other_site, brand_new])[0])
-    assert [j.title for j in new] == ["Business Analyst"] and seen == 1
-    store.close()

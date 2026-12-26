@@ -2,12 +2,10 @@
 import pytest
 
 from conftest import make_job
-from jobhunter.dedupe import SeenStore
+from jobhunter.config import SearchLocation, Settings
 from jobhunter.experience import years_needed
 from jobhunter.filters import drop_reason
-from jobhunter.levels import classify
-from jobhunter.pipeline import process
-from jobhunter.runlog import RunStats
+from jobhunter.levels import classify, set_levels
 
 
 @pytest.mark.parametrize("text,low,shown", [
@@ -75,44 +73,34 @@ def test_not_a_requirement(text):
     ("Data Analyst", "Use SQL.", {"min_amount": 144000, "interval": "yearly"}, "Likely experienced"),
     ("Data Analyst", "Use SQL.", {}, "Unclear"),
 ])
-def test_level(cfg, title, desc, kw, expected):
-    level, why, _ = classify(make_job(title, description=desc, **kw), cfg.defaults)
+def test_level(title, desc, kw, expected):
+    level, why, _ = classify(make_job(title, description=desc, **kw), Settings())
     assert level == expected, why
     assert why
 
 
-def test_level_filter(cfg):
-    assert drop_reason(make_job(level="Mid"), cfg.defaults)
+def test_level_filter():
+    s = Settings(levels=["Entry", "Likely entry", "Unclear"])
+    assert drop_reason(make_job(level="Mid"), s)
     for keep in ("Entry", "Likely entry", "Unclear"):
-        assert drop_reason(make_job(level=keep), cfg.defaults) is None
+        assert drop_reason(make_job(level=keep), s) is None
 
 
-def test_copy_without_description_borrows_level(cfg, tmp_path):
+def test_copy_without_description_borrows_level():
     """The LinkedIn copy has no description; it must not slip through as Unclear."""
     jobs = [make_job(source="Indeed", job_url="https://a.com/1", description="5+ years of experience"),
             make_job(source="LinkedIn", job_url="https://b.com/2")]
-    store = SeenStore(tmp_path / "s.db")
-    assert process(jobs, cfg, cfg.categories, RunStats(), store) == []
-    store.close()
+    set_levels(jobs, lambda job: Settings())
+    assert [j.level for j in jobs] == ["Mid", "Mid"]
+    assert jobs[1].level_basis.endswith("(from Indeed copy)")
 
 
-def test_date_collected_and_lookback(cfg, tmp_path):
-    from datetime import date, timedelta
-    old = make_job(date_posted=date.today() - timedelta(days=30))
-    store = SeenStore(tmp_path / "s.db")
-    assert process([old], cfg, cfg.categories, RunStats(), store) == []
-    wide = cfg.model_copy(update={"lookback_days": 40})
-    [job] = process([old], wide, wide.categories, RunStats(), store)
-    store.close()
-    assert job.to_row()["date_collected"] == date.today()
-    assert job.to_row()["date_posted"] == old.date_posted
-
-
-def test_onsite_job_from_remote_search_is_dropped(cfg):
+def test_onsite_job_from_remote_search_is_dropped():
+    s = Settings(locations=[SearchLocation(name="Denver, CO")])
     onsite = dict(search_location="Remote", is_remote=False)
-    assert drop_reason(make_job(location="Houston, TX", **onsite), cfg.defaults)
-    assert drop_reason(make_job(location="Denver, CO", **onsite), cfg.defaults) is None
-    assert drop_reason(make_job(location="Remote", search_location="Remote", is_remote=True), cfg.defaults) is None
+    assert drop_reason(make_job(location="Houston, TX", **onsite), s)
+    assert drop_reason(make_job(location="Denver, CO", **onsite), s) is None
+    assert drop_reason(make_job(location="Remote", search_location="Remote", is_remote=True), s) is None
 
 
 def test_same_posting_under_two_company_names():
@@ -131,6 +119,6 @@ def test_same_posting_under_two_company_names():
     ("Restaurant Manager", "Cook", "Senior"), ("Solutions Architect", "Solutions Architect", "Entry"),
     ("Staff Accountant", "Accountant", "Entry"), ("Senior Data Analyst", "Senior Data Analyst", "Senior"),
 ])
-def test_role_names_are_not_seniority(cfg, title, searched, expected):
-    s = cfg.defaults.model_copy(update={"searched_title": searched})
+def test_role_names_are_not_seniority(title, searched, expected):
+    s = Settings(searched_title=searched)
     assert classify(make_job(title, description="1+ years of experience"), s)[0] == expected

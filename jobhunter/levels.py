@@ -2,7 +2,7 @@
 
 Evidence is checked strongest first; the first that applies wins:
   1. Title says so           "Junior ...", "Entry Level ...", "Senior ...", "Staff ..."
-  2. Years of experience     "3+ years of experience" (thresholds in config.yaml)
+  2. Years of experience     "3+ years of experience" (cutoffs in config.py)
   3. Description says so     "this is an entry-level role", "recent graduates"
   4. Weaker title markers    "Analyst I / II / III", "Associate ..."
   5. LinkedIn's seniority tag
@@ -12,8 +12,10 @@ Otherwise the level is "Unclear".
 from __future__ import annotations
 
 import re
+from collections.abc import Callable
 
 from jobhunter.config import Settings
+from jobhunter.dedupe import fuzzy_key
 from jobhunter.experience import years_needed
 from jobhunter.models import Job
 from jobhunter.salary import PER_YEAR
@@ -141,3 +143,17 @@ def classify(job: Job, s: Settings) -> tuple[str, str, str]:
     if tag := _LINKEDIN.get((job.job_level or "").lower()):
         return tag, f"LinkedIn: {job.job_level}", needed
     return (*_from_clues(job, text), needed)
+
+
+def set_levels(jobs: list[Job], settings_for: Callable[[Job], Settings]) -> None:
+    """Set each job's level. A copy with no usable info borrows the level from the
+    same job on another site, so it can't slip past the level filter as "Unclear"."""
+    known: dict[str, Job] = {}
+    for job in jobs:
+        job.level, job.level_basis, job.experience_needed = classify(job, settings_for(job))
+        if job.level != UNCLEAR:
+            known.setdefault(fuzzy_key(job), job)
+    for job in jobs:
+        if job.level == UNCLEAR and (twin := known.get(fuzzy_key(job))):
+            job.level, job.experience_needed = twin.level, twin.experience_needed
+            job.level_basis = f"{twin.level_basis} (from {twin.source} copy)"

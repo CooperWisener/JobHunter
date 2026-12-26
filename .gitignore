@@ -1,9 +1,11 @@
 # Secrets: never commit
 .env
 *.json
-!config.example.json
 !/web/*.json
 !/jobhunter/data/*.json
+
+# The original command-line tool, kept on this computer only
+/legacy/
 
 # Local state and outputs
 /data/

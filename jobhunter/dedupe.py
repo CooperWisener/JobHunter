@@ -1,4 +1,4 @@
-"""Duplicate removal, within a run and across runs.
+"""Duplicate removal within one search.
 
 Up to three keys per job:
   1. URL key: the job-board URL with tracking params stripped (keeps job IDs).
@@ -7,17 +7,11 @@ Up to three keys per job:
   3. Text key: same title + location + full description; catches sites naming
      the company differently ("Amazon.com" vs "Amazon Data Services, Inc.").
 A job is a duplicate if ANY key was already seen.
-
-Across runs, every key ever written is stored in data/state.db (SQLite), so a
-job you archived or deleted from the sheet doesn't come back.
 """
 from __future__ import annotations
 
 import hashlib
 import re
-import sqlite3
-from datetime import datetime
-from pathlib import Path
 from urllib.parse import parse_qsl, urlencode, urlsplit
 
 from jobhunter.models import Job
@@ -110,37 +104,3 @@ def dedupe_run(jobs: list[Job]) -> tuple[list[Job], int]:
         job.job_id = make_job_id(job)
         kept.append(job)
     return kept, len(jobs) - len(kept)
-
-
-class SeenStore:
-    """Every job key ever written, so reruns only add new jobs."""
-
-    def __init__(self, path: str | Path = "data/state.db") -> None:
-        Path(path).parent.mkdir(parents=True, exist_ok=True)
-        self.db = sqlite3.connect(path)
-        self.db.execute(
-            "CREATE TABLE IF NOT EXISTS seen ("
-            " key TEXT PRIMARY KEY, job_id TEXT, category TEXT, first_seen TEXT)"
-        )
-        self.db.commit()
-
-    def is_empty(self) -> bool:
-        return self.db.execute("SELECT 1 FROM seen LIMIT 1").fetchone() is None
-
-    def _has(self, key: str) -> bool:
-        return self.db.execute("SELECT 1 FROM seen WHERE key = ?", (key,)).fetchone() is not None
-
-    def filter_new(self, jobs: list[Job]) -> tuple[list[Job], int]:
-        new = [j for j in jobs if not any(self._has(k) for k in keys(j))]
-        return new, len(jobs) - len(new)
-
-    def mark(self, jobs: list[Job]) -> None:
-        now = datetime.now().isoformat(timespec="seconds")
-        self.db.executemany(
-            "INSERT OR IGNORE INTO seen (key, job_id, category, first_seen) VALUES (?, ?, ?, ?)",
-            [(k, j.job_id, j.category, now) for j in jobs for k in keys(j)],
-        )
-        self.db.commit()
-
-    def close(self) -> None:
-        self.db.close()

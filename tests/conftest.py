@@ -2,19 +2,10 @@ import sys
 from datetime import date
 from pathlib import Path
 
-import pytest
-
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from jobhunter.config import load_config  # noqa: E402
 from jobhunter.models import Job  # noqa: E402
-
-
-@pytest.fixture(scope="session")
-def cfg():
-    """The real config.yaml: these tests double as a check on your keyword setup."""
-    return load_config(ROOT / "config.yaml")
 
 
 def make_job(title="Data Analyst", company="Acme", location="Chicago, IL", **kw) -> Job:

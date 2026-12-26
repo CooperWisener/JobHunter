@@ -16,18 +16,15 @@ from datetime import date, datetime
 import pandas as pd
 from jobspy import scrape_jobs
 
-from jobhunter.config import Category, Settings
+from jobhunter.config import Settings
 from jobhunter.models import Job
-from jobhunter.runlog import RunStats
 
 log = logging.getLogger("jobspy_src")
 
 SOURCE_NAMES = {
     "indeed": "Indeed",
     "linkedin": "LinkedIn",
-    "zip_recruiter": "ZipRecruiter",
     "glassdoor": "Glassdoor",
-    "google": "Google Jobs",
 }
 REMOTE = "Remote"
 RATE_LIMIT_WAIT = 60  # seconds; LinkedIn 429s typically clear within a minute
@@ -115,9 +112,6 @@ def _scrape_one(site: str, term: str, location: str, radius: int | None, remote:
     )
     if radius is not None:
         kwargs["distance"] = radius
-    if site == "google":
-        where = "remote" if remote else f"near {location}"
-        kwargs["google_search_term"] = f"{term} jobs {where} since last week"
     try:
         df = scrape_jobs(**kwargs)
     except Exception as e:  # never let one site crash the run
@@ -128,16 +122,17 @@ def _scrape_one(site: str, term: str, location: str, radius: int | None, remote:
     return df, (str(err) if err else None)
 
 
-def search_category(cat: Category, settings: Settings, stats: RunStats,
-                    blocked: set[str], on_search: Callable[[str, int, str | None], None] | None = None,
-                    cancel: threading.Event | None = None,
-                    on_wait: Callable[[str], None] | None = None) -> list[Job]:
-    """Run every search for this category. `on_search(site, jobs_found, error)` is called
+def search_titles(titles: list[str], settings: Settings,
+                  on_search: Callable[[str, int, str | None], None] | None = None,
+                  cancel: threading.Event | None = None,
+                  on_wait: Callable[[str], None] | None = None) -> list[Job]:
+    """Search each title in each place. `on_search(site, jobs_found, error)` is called
     after each one, and `on_wait(site)` before the long pause when a site refuses us;
     setting `cancel` stops before the next one."""
     jobs: list[Job] = []
+    blocked: set[str] = set()
     consecutive_fail: dict[str, int] = {}
-    for term in cat.search_terms:
+    for term in titles:
         for location, radius, remote in _searches(settings):
             label = REMOTE if remote else location
             for site in settings.sites:
@@ -148,7 +143,6 @@ def search_category(cat: Category, settings: Settings, stats: RunStats,
                         on_search(site, 0, None)
                     continue
                 df, err = _scrape_one(site, term, location, radius, remote, settings)
-                stats.searches[site] += 1
                 if err and _is_rate_limited(err):
                     log.warning("%s rate-limited (%s); waiting %ss and retrying once", site, err, RATE_LIMIT_WAIT)
                     if on_wait:
@@ -161,7 +155,6 @@ def search_category(cat: Category, settings: Settings, stats: RunStats,
                         log.error("%s still rate-limited; skipping it for the rest of this run", site)
                         blocked.add(site)
                 if err:
-                    stats.errors[site].append(err)
                     log.error("[%s] '%s' @ %s: %s", site, term, label, err)
                     consecutive_fail[site] = consecutive_fail.get(site, 0) + 1
                     if consecutive_fail[site] >= MAX_CONSECUTIVE_FAILURES and site not in blocked:
@@ -171,17 +164,16 @@ def search_category(cat: Category, settings: Settings, stats: RunStats,
                 else:
                     consecutive_fail[site] = 0
                 n = 0 if df is None else len(df)
-                stats.found[site] += n
                 log.info("[%s] '%s' @ %s -> %d jobs", site, term, label, n)
                 if df is not None:
-                    jobs += [_to_job(r, cat, term, label) for r in df.to_dict("records")]
+                    jobs += [_to_job(r, term, label) for r in df.to_dict("records")]
                 if on_search:
                     on_search(site, n, err)
                 _pause(settings.pause_for(site), cancel)
     return jobs
 
 
-def _to_job(r: dict, cat: Category, term: str, search_location: str) -> Job:
+def _to_job(r: dict, term: str, search_location: str) -> Job:
     r = {k: _clean(v) for k, v in r.items()}
     is_remote = bool(r.get("is_remote")) or (search_location == REMOTE and not r.get("location"))
     job_url = r.get("job_url") or ""
@@ -203,7 +195,6 @@ def _to_job(r: dict, cat: Category, term: str, search_location: str) -> Job:
         job_level=r.get("job_level"),
         job_type=r.get("job_type"),
         description=r.get("description") or "",
-        search_category=cat.tab,
         search_term=term,
         search_location=search_location,
     )

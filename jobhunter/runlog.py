@@ -1,8 +1,7 @@
-"""Per-run logging: console + logs/run-YYYY-MM-DD_HHMMSS.log, plus per-site stats."""
+"""Logging to the console and to logs/run-YYYY-MM-DD_HHMMSS.log, one file each time the app starts."""
 from __future__ import annotations
 
 import logging
-from collections import defaultdict
 from datetime import datetime
 from pathlib import Path
 
@@ -24,26 +23,3 @@ def setup_logging() -> Path:
     root.addHandler(fh)
     root.addHandler(sh)
     return path
-
-
-class RunStats:
-    """Counts per site: searches run, jobs found, errors."""
-
-    def __init__(self) -> None:
-        self.found: dict[str, int] = defaultdict(int)
-        self.searches: dict[str, int] = defaultdict(int)
-        self.errors: dict[str, list[str]] = defaultdict(list)
-        self.counters: dict[str, int] = defaultdict(int)  # free-form (new, dupes, dropped...)
-
-    def summary(self) -> str:
-        lines = ["", "=== Run summary ===", f"{'site':<15}{'searches':>9}{'jobs':>7}{'errors':>8}"]
-        for site in sorted(set(self.found) | set(self.searches) | set(self.errors)):
-            lines.append(
-                f"{site:<15}{self.searches[site]:>9}{self.found[site]:>7}{len(self.errors[site]):>8}"
-            )
-        for k, v in self.counters.items():
-            lines.append(f"{k}: {v}")
-        for site, errs in self.errors.items():
-            for e in sorted(set(errs)):
-                lines.append(f"  [{site}] {e}")
-        return "\n".join(lines)

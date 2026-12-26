@@ -5,13 +5,12 @@ with the same signature, and append it to FILTERS.
 """
 from __future__ import annotations
 
+import re
 from datetime import date
 
 from jobhunter.config import Settings
-from jobhunter.experience import years_needed
 from jobhunter.models import Job
 from jobhunter.salary import annual_range
-from jobhunter.sources.ats_src import match_metro
 from jobhunter.text import has_phrase, norm
 
 
@@ -20,15 +19,6 @@ def title_excludes(job: Job, s: Settings) -> str | None:
     for kw in s.exclude_title_keywords:
         if has_phrase(t, kw):
             return f"title contains '{kw}'"
-    return None
-
-
-def max_experience(job: Job, s: Settings) -> str | None:
-    if s.max_years_experience is None:
-        return None
-    req = years_needed(job.description)
-    if req and not req.preferred and req.low > s.max_years_experience:
-        return f"requires > {s.max_years_experience} yrs"
     return None
 
 
@@ -60,9 +50,13 @@ def remote_setting(job: Job, s: Settings) -> str | None:
     return None
 
 
+def in_your_cities(location: str, s: Settings) -> bool:
+    return any(re.search(rf"\b{re.escape(loc.name.split(',')[0].strip())}\b", location or "", re.I) for loc in s.locations)
+
+
 def outside_area(job: Job, s: Settings) -> str | None:
     # LinkedIn ignores "remote only", so its remote search returns on-site jobs anywhere in the US.
-    if job.search_location == "Remote" and not job.is_remote and not match_metro(job.location, s):
+    if job.search_location == "Remote" and not job.is_remote and not in_your_cities(job.location, s):
         return "on-site outside your cities"
     return None
 
@@ -75,7 +69,7 @@ def job_type(job: Job, s: Settings) -> str | None:
     return None
 
 
-FILTERS = [title_excludes, remote_setting, outside_area, job_type, posted_within, max_experience, min_salary, level]
+FILTERS = [title_excludes, remote_setting, outside_area, job_type, posted_within, min_salary, level]
 
 
 def drop_reason(job: Job, s: Settings) -> str | None:
