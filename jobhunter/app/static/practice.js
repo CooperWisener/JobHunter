@@ -20,3 +20,7 @@ box.addEventListener("input", () => {
   timer = setTimeout(() => show(typed ? SCHOOLS.filter((s) => s.toLowerCase().includes(typed)) : []), 400);
 });
 box.addEventListener("blur", () => { clearTimeout(timer); show([]); box.value = picked; });
+
+// Like many real forms, there's no end date for a job you still have.
+const now = document.getElementById("current-role-0"), end = document.getElementById("work-end-0");
+now.addEventListener("change", () => { end.disabled = now.checked; if (now.checked) end.value = ""; });

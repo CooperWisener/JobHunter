@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { BLANK, durationText, estimateSeconds, dateText, filterJobs, kitGroups, newDetails, parseCity, parseDescription, placesText, postedText, sortJobs, tidyProfile } from "./logic";
-import type { Job, Profile } from "./types";
+import { BLANK, addJobs, dateText, durationText, estimateSeconds, filterJobs, jobDates, kitGroups, matchJobs, newDetails, parseCity, parseDescription, placesText, postedText, sortJobs, tidyProfile } from "./logic";
+import type { Job, Profile, Work } from "./types";
 
 const job = (over: Partial<Job>): Job => ({
   id: "x", match: 90, title: "Data Analyst", searched_title: "Data Analyst", company: "Acme", location: "Chicago, IL", level: "Entry",
@@ -88,4 +88,18 @@ it("groups saved answers and skips blanks", () => {
     { title: "Work history 1", rows: [["Job title", "Analyst"], ["Employer", "Acme"]] },
   ]);
   expect(dateText("2026-12-01")).toBe("December 1, 2026");
+});
+
+it("adds jobs from a resume, and updates one already saved", () => {
+  const job = (part: Partial<Work>): Work => ({ employer: "", title: "", location: "", start: "", end: "", current: false, description: "", ...part });
+  const saved = [job({ employer: "Acme, Inc.", title: "Analyst", start: "06/2023", current: true, description: "My words" }), job({ employer: "Shop", title: "Cashier", start: "2019", end: "2021" })];
+  const found = [job({ employer: "Beta", title: "Engineer", start: "01/2026", current: true }), job({ employer: "Acme Inc", title: "analyst", start: "06/2023", end: "12/2025", description: "Theirs" }), { ...saved[1] }];
+  const fresh = matchJobs(saved, found);
+  expect(fresh.map((f) => f.at)).toEqual([-1, 0]);        // the unchanged job isn't offered
+  const next = addJobs(saved, fresh);
+  expect(next.map((w) => [w.employer, w.end, w.current])).toEqual([["Beta", "", true], ["Acme, Inc.", "12/2025", false], ["Shop", "2021", false]]);
+  expect(next[1].description).toBe("My words");
+  expect(matchJobs(next, found)).toEqual([]);
+  expect(newDetails({ work: next } as Profile, { work: found })).toBeNull();
+  expect(jobDates(next[0])).toBe("01/2026 to now");
 });

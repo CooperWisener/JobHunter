@@ -15,6 +15,8 @@ from docx import Document
 from pydantic import BaseModel, StringConstraints, model_validator
 from pypdf import PdfReader
 
+from jobhunter.app.work_history import best_jobs
+
 MAX_RESUME_BYTES = 10 * 1024 * 1024
 _MAX_UNZIPPED = 100 * 1024 * 1024
 _SSN = re.compile(r"(?<!\d)\d{3}-\d{2}-\d{4}(?!\d)")
@@ -32,7 +34,16 @@ class Work(BaseModel):
     location: Line = ""
     start: Line = ""
     end: Line = ""
+    current: bool = False
     description: Text = ""
+
+    @model_validator(mode="after")
+    def _still_there(self):
+        if re.fullmatch(r"(?i)(to |until )?(present|current(ly)?|now|today|ongoing)", self.end):
+            self.current = True
+        if self.current:
+            self.end = ""       # kept in one place only, so the two can't disagree
+        return self
 
 
 class School(BaseModel):
@@ -155,9 +166,25 @@ def _read_docx(data: bytes) -> tuple[str, list[str]]:
         if hasattr(block, "rows"):
             lines += [cell.text for row in block.rows for cell in row.cells]
         else:
-            lines.append(block.text)
+            listed = "list" in (block.style.name or "").lower() or (block._p.pPr is not None and block._p.pPr.numPr is not None)
+            lines.append(("\u2022 " if listed and block.text.strip() else "") + block.text)      # Word keeps the bullet itself out of the text
     links = [r.target_ref for r in doc.part.rels.values() if r.reltype.endswith("/hyperlink")]
     return "\n".join(lines), links
+
+
+def suggest(data: bytes, kind: str) -> tuple[dict, bool]:
+    """(details found in a resume for its owner to check, whether it had any text)."""
+    text, links = read_resume(data, kind)
+    texts = [text]
+    if kind == "pdf" and text.strip():
+        try:        # the same words, in the order they appear on the page
+            texts.append("\n".join(p.extract_text(extraction_mode="layout") or "" for p in PdfReader(io.BytesIO(data)).pages[:3]))
+        except Exception:
+            pass
+    found = suggest_from_resume(text, links)
+    if jobs := best_jobs(texts):
+        found["work"] = jobs
+    return found, bool(text.strip())
 
 
 _EMAIL = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)*\.[A-Za-z]{2,}")

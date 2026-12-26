@@ -5,7 +5,7 @@ import { test } from "node:test";
 import "../../extension/match.js";
 import "../../extension/policy.js";
 
-const { answer, pick, sameSchool, searches, shape, when } = globalThis.JobHunterMatch;
+const { answer, pick, sameSchool, searches, shape, stillThere, when } = globalThis.JobHunterMatch;
 const { blocked, isFormSite } = globalThis.JobHunterPolicy;
 const P = { first_name: "Jordan", last_name: "Lee", preferred_name: "Jo", email: "jordan@example.com", phone: "555-0100", street: "1 Main St", city: "Madison",
   state: "WI", zip: "53703", country: "United States", linkedin: "linkedin.com/in/jordan", github: "", website: "jordan.example", skills: "SQL",
@@ -72,7 +72,7 @@ test("options must say the same thing", () => {
   assert.equal(pick(["United Kingdom +44", "United States +1"], "USA", "country"), 1);
 });
 
-const S = { ...P, heard_about: "Indeed", work: [{ employer: "Acme", title: "Analyst", location: "Madison, WI", start: "06/2023", end: "Present", description: "Reports" }],
+const S = { ...P, heard_about: "Indeed", work: [{ employer: "Acme", title: "Analyst", location: "Madison, WI", start: "06/2023", end: "", current: true, description: "Reports" }],
   education: [{ school: "UW-Madison", degree: "B.S.", subject: "Data Science", start: "09/23", end: "05/99" }] };
 
 test("the same detail, asked in other words", () => {
@@ -93,6 +93,24 @@ test("rows of schools and jobs", () => {
   for (const q of ["Name", "Phone number", "City"]) assert.equal(job(q), undefined, q);
   assert.equal(job("Are you legally authorized to work in the United States?"), "Yes");
   assert.ok(answer("What's your highest level of education completed?", { ...S, education: [{ ...S.education[0], end: "" }] }, { section: "education", row: 0 }).check);
+});
+
+test("the current job is the one marked current, wherever it is in the list", () => {
+  const old = { employer: "Old Co", title: "Clerk", start: "2019", end: "05/2024", current: false }, now = S.work[0];
+  const p = { ...S, work: [old, now] };
+  assert.deepEqual(["Current company", "Current title", "Most recent employer", "Are you currently employed?"].map((q) => answer(q, p).value), ["Acme", "Analyst", "Acme", "Yes"]);
+  for (const work of [[old], [{ ...old, end: "" }], []]) for (const q of ["Current company", "Current title", "Are you currently employed?"]) assert.ok(!answer(q, { ...S, work }).value, q);
+  assert.equal(answer("Most recent employer", { ...S, work: [old] }).value, "Old Co");
+  assert.equal(answer("Current company", { ...S, work: [{ ...old, end: "Present", current: undefined }] }).value, "Old Co");      // saved before there was a flag
+});
+
+test("I currently work here: ticked only for a current job", () => {
+  const at = { section: "work", row: 0 }, gone = { ...S, work: [{ ...S.work[0], end: "05/2024", current: false }] };
+  for (const q of ["Current role", "I currently work here", "Currently work here", "I am currently working in this role"]) { assert.ok(stillThere(q, S, at), q); assert.ok(!stillThere(q, gone, at), q); }
+  assert.ok(!stillThere("Current role", S, {}) && !stillThere("Current role", S, { section: "work", row: 1 }) && !stillThere("Current role", S, { section: "education", row: 0 }));
+  for (const q of ["I agree", "I certify that I currently work here", "May we contact your current employer?", "I do not currently work here"]) assert.ok(!stillThere(q, S, at), q);
+  assert.deepEqual(answer("End date month*", S, at), { now: true });
+  assert.equal(answer("End date year*", gone, at).value, "2024");
 });
 
 test("education still in progress isn't called completed", () => {

@@ -7,7 +7,7 @@ from docx import Document
 from fastapi.testclient import TestClient
 from pypdf import PdfWriter
 
-from jobhunter.app.profile import read_resume, resume_type, suggest_from_resume
+from jobhunter.app.profile import Work, read_resume, resume_type, suggest, suggest_from_resume
 from jobhunter.app.server import create_app
 from jobhunter.app.store import safe_name
 
@@ -16,6 +16,7 @@ LINES = ["JORDAN Q. O'NEIL-LEE", "Chicago, IL | (312) 555-0142 | jordan.lee+jobs
 FOUND = {"first_name": "Jordan", "last_name": "O'Neil-Lee", "phone": "(312) 555-0142",
          "email": "jordan.lee+jobs@example.com", "linkedin": "https://linkedin.com/in/jordan-lee-01",
          "website": "https://jordanlee.example.com"}
+JOB = {"employer": "", "title": "Data Analyst", "location": "", "start": "2021", "end": "2024", "current": False, "description": ""}
 
 
 def make_pdf(lines):
@@ -87,7 +88,7 @@ def test_profile_round_trip_and_full_delete(client, tmp_path):
     assert (p["first_name"], p["work"][0]["employer"], p["needs_sponsorship"]) == ("Jordan", "Acme", "Yes")
     r = client.post("/api/resumes?name=../../Jordan Lee.exe", content=make_pdf(LINES)).json()
     resume = r["resumes"][0]
-    assert r["suggested"] == FOUND and r["readable"] and resume["is_default"]
+    assert r["suggested"] == {**FOUND, "work": [JOB]} and r["readable"] and resume["is_default"]
     assert resume["name"] == "Jordan Lee.pdf" and str(tmp_path / "resumes") in resume["path"]
     assert client.get("/api/profile").json()["profile"]["last_name"] == ""      # suggestions aren't saved
     got = client.get(f"/api/resumes/{resume['id']}")
@@ -145,3 +146,29 @@ def test_relocate_and_travel_take_yes_no_or_maybe(client):
 def test_safe_names():
     assert [safe_name(n, "pdf") for n in ("C:\\x\\My CV (2026).docx", "con", "..", "Zoë's CV.pdf")] == [
         "My CV (2026).pdf", "Resume con.pdf", "Resume.pdf", "Zoës CV.pdf"]
+
+
+def test_a_current_job_is_stored_one_way(client):
+    assert Work(end="Present").model_dump() == Work(current=True).model_dump() == {**Work().model_dump(), "current": True}
+    assert Work(current=True, end="05/2024").end == ""
+    assert not Work(end="05/2024").current and not Work().current
+    client.put("/api/profile", json={"work": [{"employer": "Acme", "end": "present"}, {"employer": "Old Co", "end": "2020"}]})
+    assert [(w["end"], w["current"]) for w in client.get("/api/profile").json()["profile"]["work"]] == [("", True), ("2020", False)]
+
+
+def test_a_saved_resume_can_be_read_again(client):
+    rid = client.post("/api/resumes?name=r", content=make_pdf(LINES)).json()["resumes"][0]["id"]
+    again = client.post(f"/api/resumes/{rid}/read").json()
+    assert again["suggested"]["work"] == [JOB] and again["readable"] and again["profile"]["work"] == []
+    assert client.post("/api/resumes/nope/read").status_code == 404
+
+
+def test_word_lists_count_as_bullets():
+    doc = Document()
+    for line in ("Sam Fox", "Experience", "Data Analyst, Acme Corp\tJune 2023 - Present"):
+        doc.add_paragraph(line)
+    doc.add_paragraph("Built reports", style="List Bullet")
+    out = io.BytesIO()
+    doc.save(out)
+    job = suggest(out.getvalue(), "docx")[0]["work"][0]
+    assert (job["title"], job["employer"], job["current"], job["description"]) == ("Data Analyst", "Acme Corp", True, "- Built reports")

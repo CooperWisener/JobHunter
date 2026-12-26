@@ -76,11 +76,13 @@ globalThis.JobHunterMatch = (() => {
     if (new RegExp(`^(are you |would you be )?(willing|able|open) to relocat(e|ing)${tail}`).test(q)) return { value: p.relocate };
     if (new RegExp(`^(are you |would you be )?(willing|able|open) to travel(ing)?${tail}`).test(q)) return { value: p.travel };
     if (/\brelocat|\bwilling to travel\b/.test(q)) return { check: UNSURE };
+    if (/^are you (currently|presently) (employed|working)$/.test(q)) return p.work.some(present) ? { value: "Yes" } : {};
     if (new RegExp(`^(are|do) you (currently )?${LIVE} in the (us|usa|united states|united states of america)$`).test(q)) return p.country ? { value: US.includes(norm(p.country)) ? "Yes" : "No" } : {};
     return undefined;
   }
 
-  const present = (w) => w && (!w.end?.trim() || /present|current|now/i.test(w.end));
+  // A job with no end date isn't assumed to be current: it may just not have been filled in.
+  const present = (w) => !!w && (w.current === true || /present|current|now/i.test(w.end ?? ""));
 
   const MONTHS = "january february march april may june july august september october november december".split(" ");
   /** { month, year } from "09/23", "9/2023", "2023-09", "Sept 2023" or "2023". Null if it isn't clear. */
@@ -112,9 +114,15 @@ globalThis.JobHunterMatch = (() => {
     if (!d && !known) return undefined;
     const entry = (section === "work" ? p.work : p.education)[row];
     if (!entry) return {};
+    if (d && !/start|from/.test(d[1]) && section === "work" && present(entry)) return { now: true };
     if (d) return datePart(/start|from/.test(d[1]) ? entry.start : entry.end, d[4]);
     const kind = known[0];
     return entry[kind] ? { kind: section === "work" ? `work_${kind}` : kind, value: entry[kind] } : {};
+  }
+
+  /** Whether a checkbox beside a job says you still work there, and you do. The only kind of checkbox ever ticked. */
+  function stillThere(label, p, { section, row = 0 }) {
+    return section === "work" && present(p.work[row]) && /^(i )?(am )?(currently|still|presently) (work|working|employed)( here| there| at this (company|job)| in this (role|position|job))?$|^(this is my )?(current|present) (role|job|position|employer|company)$/.test(norm(label));
   }
 
   // The same question, whether or not it says "please" or "select all that apply".
@@ -135,7 +143,7 @@ globalThis.JobHunterMatch = (() => {
     const kind = BOXES.find(([, re]) => re.test(q))?.[0];
     // "Name" or "Phone" beside a past job means the employer's, not yours.
     if (place.section && (place.row || !["school", "degree", "subject", "graduation", "highest", "recent_employer", "employer", "job_title"].includes(kind))) return {};
-    const job = present(p.work[0]) ? p.work[0] : null, school = p.education[0];
+    const job = p.work.find(present), school = p.education[0];
     if (kind === "graduation") return datePart(school?.end, /year$/.test(q) ? "year" : "");
     // Only degrees already earned count, so someone still studying answers this one themselves.
     if (kind === "highest" && p.education.some((e) => !finished(e))) return { check: UNSURE };
@@ -144,7 +152,7 @@ globalThis.JobHunterMatch = (() => {
       location: [p.city, p.state].filter(Boolean).join(", "),
       linkedin_or_website: p.linkedin || p.website,
       website_or_github: p.website || p.github,
-      employer: job?.employer ?? "", job_title: job?.title ?? "", recent_employer: job?.employer ?? "",
+      employer: job?.employer ?? "", job_title: job?.title ?? "", recent_employer: (job ?? p.work[0])?.employer ?? "",
       school: school?.school ?? "", degree: school?.degree ?? "", subject: school?.subject ?? "",
       highest: p.education.map((e) => e.degree).sort((a, b) => level(b) - level(a))[0] ?? "",
     };
@@ -233,5 +241,5 @@ globalThis.JobHunterMatch = (() => {
     return max > 0 && value.length > max ? null : value;
   }
 
-  return { answer, named, norm, pick, sameSchool, searches, shape, when, SELF_ID };
+  return { answer, named, norm, pick, sameSchool, searches, shape, stillThere, when, SELF_ID };
 })();

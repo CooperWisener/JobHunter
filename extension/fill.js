@@ -1,5 +1,6 @@
 // Runs in the application page after you click "Fill this page". It fills empty boxes from your saved profile and
-// puts a small checkbox beside each field, ticked while the field is full. It never changes a box that already has something in it, ticks a checkbox, or submits a form.
+// puts a small checkbox beside each field, ticked while the field is full. It never changes a box that already has
+// something in it or submits the form. The only checkbox of the form's own that it ticks is "I currently work here".
 globalThis.JobHunterFill = (() => {
   const M = globalThis.JobHunterMatch;
   const ID = "data-jobhunter-id";
@@ -141,7 +142,7 @@ globalThis.JobHunterFill = (() => {
     const box = el.closest("[class*=education i],[id*=education i],[class*=employment i],[id*=employment i]");
     if (!box || box.matches("html,body") || box.querySelector("input[type=email]") || box.querySelectorAll("input,select,textarea").length > 40) return {};
     const education = /education/i.test(`${box.id} ${box.getAttribute("class")}`);
-    return { section: education ? "education" : "work", row: Number(/-(\d+)$/.exec(el.id)?.[1] ?? 0) };
+    return { section: education ? "education" : "work", row: Number(/-(\d+)(?:_\d+)?$/.exec(el.id)?.[1] ?? 0) };
   }
 
   const wordsFor = (o) => o.closest("label") ?? o.labels?.[0];
@@ -328,7 +329,19 @@ globalThis.JobHunterFill = (() => {
       out.push({ id: q.el.getAttribute(ID), label: squash(q.label).slice(0, 140) || "A box with no label", state, why });
     };
     track();
-    for (const q of questions().sort((a, b) => (a.kind === "file") - (b.kind === "file"))) {   // resume last
+    const now = new Set();          // jobs whose "I currently work here" is ticked
+    const still = (q) => q.kind === "checkbox" && q.group.length === 1 && M.stillThere(squash(q.label), profile, place(q.el));
+    const order = (q) => (still(q) ? 0 : q.kind === "file" ? 2 : 1);        // ticking that can remove the end date, and the resume goes last
+    for (const q of questions().sort((a, b) => order(a) - order(b))) {
+      if (q.kind !== "file" && (!q.el.isConnected || q.el.disabled)) continue;
+      if (still(q)) {
+        const had = q.el.checked, { row } = place(q.el);
+        if (!had) q.el.click();
+        await wait(60);
+        if (q.el.checked || !q.el.isConnected) now.add(row);
+        if (!had) note(q, q.el.checked ? "filled" : "check", q.el.checked ? "" : "You still work here");
+        continue;
+      }
       if (q.other || (full(q) && !(q.kind === "select" && q.el.selectedIndex === 0)) || (q.kind === "menu" && q.el.value)) continue;
       const must = required(q.el, q.label);
       try {
@@ -340,6 +353,7 @@ globalThis.JobHunterFill = (() => {
         if (q.kind === "checkbox") { if (must) note(q, "check", "Yours to answer"); continue; }
         const a = selfId(q.el, headings) ? { personal: true } : M.answer(squash(q.label), profile, place(q.el));
         if (a.personal) { if (must) note(q, "check", "Yours to answer"); continue; }
+        if (a.now) { if (!now.has(place(q.el).row)) note(q, "check", "You still work here, so there's no end date"); continue; }
         if (!a.value) { note(q, "check", a.check ?? "No saved answer"); continue; }
         if (q.kind === "menu" && a.kind === "city" && profile.state) Object.assign(a, { kind: "location", value: `${profile.city}, ${profile.state}` });
         let ok;

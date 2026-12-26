@@ -39,6 +39,7 @@ export const api = {
   saveProfile: (p: Profile) => json<Kit>("/profile", "PUT", p),
   deleteProfile: () => json<Kit>("/profile", "DELETE"),
   addResume: (f: File) => json<Kit & { suggested: Partial<Profile>; readable: boolean }>(`/resumes?name=${encodeURIComponent(f.name)}`, "POST", f),
+  readResume: (id: string) => json<Kit & { suggested: Partial<Profile>; readable: boolean }>(`/resumes/${id}/read`, "POST"),
   defaultResume: (id: string) => json<Kit>(`/resumes/${id}/default`, "POST"),
   removeResume: (id: string) => json<Kit>(`/resumes/${id}`, "DELETE"),
   applications: () => json<Application[]>("/applications"),

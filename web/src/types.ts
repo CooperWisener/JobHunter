@@ -67,7 +67,7 @@ export interface Saved {
   request: SearchForm;
 }
 
-export interface Work { employer: string; title: string; location: string; start: string; end: string; description: string }
+export interface Work { employer: string; title: string; location: string; start: string; end: string; current: boolean; description: string }
 export interface School { school: string; degree: string; subject: string; start: string; end: string }
 export interface Answer { question: string; answer: string }
 

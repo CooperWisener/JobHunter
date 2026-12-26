@@ -3,7 +3,7 @@ import { api } from "./api";
 import { EXTENSION_HELP } from "./ApplyPanel";
 import { ConfirmButton } from "./ConfirmButton";
 import { CheckIcon, DownloadIcon, PlusIcon, TrashIcon, UploadIcon } from "./icons";
-import { fileSize, newDetails, PROFILE_LABELS, tidyProfile } from "./logic";
+import { addJobs, fileSize, jobDates, matchJobs, newDetails, PROFILE_LABELS, tidyProfile } from "./logic";
 import type { Kit, Profile, Resume, School, Work } from "./types";
 
 const MAX_RESUMES = 5;
@@ -74,7 +74,7 @@ export function ProfilePage({ kit, onKit }: Props) {
         <p className="hint">The <a href={EXTENSION_HELP} target="_blank" rel="noopener noreferrer">JobHunter browser extension<span className="sr"> (opens a new tab)</span></a> can fill in applications from this profile. <a href="/practice.html" target="_blank">Try it on a practice form<span className="sr"> (opens a new tab)</span></a>.</p>
       </header>
 
-      <Resumes resumes={kit.resumes} onKit={onKit} onFound={(s) => setFound(newDetails(draft, s))} />
+      <Resumes resumes={kit.resumes} onKit={onKit} onFound={(s) => { const fresh = newDetails(draft, s); setFound(fresh); return !!fresh; }} />
       {found && <Found key={JSON.stringify(found)} found={found} draft={draft} onClose={() => setFound(null)}
         onUse={(part) => { set(part); setFound(null); setNote({ text: "Details filled in. Check them, then save." }); }} />}
 
@@ -119,7 +119,7 @@ export function ProfilePage({ kit, onKit }: Props) {
           <Box label="Answer" value={a.answer} onChange={(answer) => edit({ answer })} rows={3} wide />
         </>} />
 
-      <Rows title="Work history" hint="Start with your most recent job." add="Add a job" rows={draft.work} blank={BLANK_WORK}
+      <Rows title="Work history" hint="Start with your most recent job. The extension uses the one you work at now for questions about your current employer." add="Add a job" rows={draft.work} blank={BLANK_WORK}
         name={(w, i) => [w.title, w.employer].filter(Boolean).join(", ") || `Job ${i + 1}`} onChange={(work) => set({ work })}
         render={(w, edit) => <>
           <Box label="Job title" value={w.title} onChange={(title) => edit({ title })} />
@@ -127,8 +127,9 @@ export function ProfilePage({ kit, onKit }: Props) {
           <Box label="Location" value={w.location} onChange={(location) => edit({ location })} />
           <div className="pair">
             <Box label="Start" value={w.start} placeholder="06/2023" onChange={(start) => edit({ start })} />
-            <Box label="End" value={w.end} placeholder="Present" onChange={(end) => edit({ end })} />
+            <Box label="End" value={w.end} placeholder={w.current ? "Present" : "08/2025"} disabled={w.current} onChange={(end) => edit({ end })} />
           </div>
+          <label className="check wide"><input type="checkbox" checked={w.current} onChange={(e) => edit({ current: e.target.checked, ...(e.target.checked && { end: "" }) })} />I work here now</label>
           <Box label="What you did" value={w.description} onChange={(description) => edit({ description })} rows={5} wide />
         </>} />
 
@@ -165,7 +166,7 @@ export function ProfilePage({ kit, onKit }: Props) {
   );
 }
 
-const BLANK_WORK: Work = { employer: "", title: "", location: "", start: "", end: "", description: "" };
+const BLANK_WORK: Work = { employer: "", title: "", location: "", start: "", end: "", current: false, description: "" };
 const BLANK_SCHOOL: School = { school: "", degree: "", subject: "", start: "", end: "" };
 
 function Section({ title, hint, children }: { title: string; hint?: string; children: ReactNode }) {
@@ -176,7 +177,7 @@ function Section({ title, hint, children }: { title: string; hint?: string; chil
 interface BoxProps {
   label: string; value: string; onChange: (v: string) => void;
   type?: string; placeholder?: string; autoComplete?: string; inputMode?: HTMLAttributes<HTMLInputElement>["inputMode"];
-  hint?: string; rows?: number; wide?: boolean;
+  hint?: string; rows?: number; wide?: boolean; disabled?: boolean;
 }
 /** A labelled box: one line, or several when `rows` is given. */
 function Box({ label, value, onChange, hint, rows, wide, type = "text", ...rest }: BoxProps) {
@@ -233,7 +234,7 @@ function Rows<T extends object>({ title, hint, add, rows, blank, name, onChange,
   );
 }
 
-function Resumes({ resumes, onKit, onFound }: { resumes: Resume[]; onKit: (kit: Kit) => void; onFound: (s: Partial<Profile>) => void }) {
+function Resumes({ resumes, onKit, onFound }: { resumes: Resume[]; onKit: (kit: Kit) => void; onFound: (s: Partial<Profile>) => boolean }) {
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<{ text: string; bad?: boolean }>({ text: "" });
   const file = useRef<HTMLInputElement>(null);
@@ -241,6 +242,19 @@ function Resumes({ resumes, onKit, onFound }: { resumes: Resume[]; onKit: (kit: 
 
   async function run(work: () => Promise<Kit>, done: string) {
     try { onKit(await work()); setNote({ text: done }); } catch (e) { setNote({ text: (e as Error).message, bad: true }); }
+  }
+
+  async function readAgain(r: Resume) {
+    setBusy(true); setNote({ text: "" });
+    try {
+      const { suggested, readable } = await api.readResume(r.id);
+      const fresh = onFound(suggested);
+      setNote({ text: !readable ? `We couldn't read any text in ${r.name}.` : fresh ? "" : `${r.name} has nothing that isn't already in your profile.` });
+    } catch (e) {
+      setNote({ text: (e as Error).message, bad: true });
+    } finally {
+      setBusy(false);
+    }
   }
 
   async function upload(f: File) {
@@ -258,7 +272,7 @@ function Resumes({ resumes, onKit, onFound }: { resumes: Resume[]; onKit: (kit: 
   }
 
   return (
-    <Section title="Resumes" hint="Add up to 5, as PDF or Word files of 10 MB or less. JobHunter looks for your contact details in the file, on this computer.">
+    <Section title="Resumes" hint="Add up to 5, as PDF or Word files of 10 MB or less. JobHunter looks for your contact details and jobs in the file, on this computer.">
       {resumes.length > 0 && (
         <ul className="files">
           {resumes.map((r) => (
@@ -267,6 +281,7 @@ function Resumes({ resumes, onKit, onFound }: { resumes: Resume[]; onKit: (kit: 
                 <input type="radio" name="default-resume" checked={r.is_default} onChange={() => run(() => api.defaultResume(r.id), `${r.name} is now your default`)} />
                 <span><b>{r.name}</b><span className="sub">{fileSize(r.size)}{r.is_default ? ", used by default" : ""}</span></span>
               </label>
+              <button type="button" className="button" disabled={busy} aria-label={`Find my details in ${r.name}`} onClick={() => void readAgain(r)}>Find my details</button>
               <a className="icon-button" href={api.resumeUrl(r.id)} download aria-label={`Download ${r.name}`} title="Download"><DownloadIcon /></a>
               <button type="button" className="icon-button" aria-label={`Remove ${r.name}`} title="Remove" onClick={() => run(() => api.removeResume(r.id), `Removed ${r.name}`)}><TrashIcon /></button>
             </li>
@@ -282,11 +297,13 @@ function Resumes({ resumes, onKit, onFound }: { resumes: Resume[]; onKit: (kit: 
 
 /** Details found in a resume. Nothing is used until the person says so. */
 function Found({ found, draft, onUse, onClose }: { found: Partial<Profile>; draft: Profile; onUse: (part: Partial<Profile>) => void; onClose: () => void }) {
-  const keys = Object.keys(found) as TextKey[];
+  const keys = Object.keys(found).filter((k) => k !== "work") as TextKey[];
+  const jobs = matchJobs(draft.work, found.work ?? []);
+  const [chosen, setChosen] = useState<number[]>(jobs.flatMap((j, i) => (j.at < 0 || !(draft.work[j.at].end || draft.work[j.at].current) ? [i] : [])));
   const [picked, setPicked] = useState<TextKey[]>(keys.filter((k) => !draft[k])); // don't replace something already typed unless asked
   const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => { heading.current?.focus({ preventScroll: true }); heading.current?.parentElement?.scrollIntoView({ block: "center" }); }, []);
-  if (!keys.length) return null;
+  if (!keys.length && !jobs.length) return null;
   return (
     <section className="card found" aria-labelledby="found-heading">
       <h2 id="found-heading" ref={heading} tabIndex={-1}>We found these details</h2>
@@ -298,9 +315,18 @@ function Found({ found, draft, onUse, onClose }: { found: Partial<Profile>; draf
             <span><span className="hint">{PROFILE_LABELS[k]}</span> <b>{found[k] as string}</b>{draft[k] && <span className="sub">Replaces {draft[k]}</span>}</span>
           </label></li>
         ))}
+        {jobs.map(({ job, at }, i) => (
+          <li key={`job-${i}`}><label className="check">
+            <input type="checkbox" checked={chosen.includes(i)} onChange={() => setChosen((c) => (c.includes(i) ? c.filter((x) => x !== i) : [...c, i]))} />
+            <span><span className="hint">{job.current ? "Current job" : "Past job"}</span> <b>{[job.title, job.employer].filter(Boolean).join(", ")}</b>
+              <span className="sub">{[job.location, jobDates(job)].filter(Boolean).join(", ")}</span>
+              {at >= 0 && <span className="sub">Updates your saved job, which says {jobDates(draft.work[at]) || "no dates"}</span>}</span>
+          </label></li>
+        ))}
       </ul>
       <div className="buttons">
-        <button type="button" className="button primary" disabled={!picked.length} onClick={() => onUse(Object.fromEntries(picked.map((k) => [k, found[k]])))}>Fill in these details</button>
+        <button type="button" className="button primary" disabled={!picked.length && !chosen.length} onClick={() => onUse({ ...Object.fromEntries(picked.map((k) => [k, found[k]])),
+          ...(chosen.length && { work: addJobs(draft.work, chosen.map((i) => jobs[i])) }) })}>Fill in these details</button>
         <button type="button" className="button" onClick={onClose}>Skip</button>
       </div>
     </section>

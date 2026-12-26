@@ -1,4 +1,4 @@
-import type { Job, Profile, SearchForm } from "./types";
+import type { Job, Profile, SearchForm, Work } from "./types";
 
 export const BLANK: SearchForm = {
   titles: [], cities: [], radius: 25, remote: "yes", levels: ["entry"], include_unclear: true,
@@ -122,11 +122,43 @@ export const PROFILE_LABELS: Partial<Record<keyof Profile, string>> = {
 
 /** Details found in a resume that the profile doesn't already say. */
 export function newDetails(have: Profile, found: Partial<Profile>): Partial<Profile> | null {
-  const fresh = Object.entries(found).filter(([k, v]) => have[k as keyof Profile] !== v);
+  const fresh = Object.entries(found).filter(([k, v]) => k !== "work" && have[k as keyof Profile] !== v);
+  if (found.work && matchJobs(have.work, found.work).length) fresh.push(["work", found.work]);
   return fresh.length ? Object.fromEntries(fresh) : null;
 }
 
-const filled = (row: object) => Object.values(row).some((v) => String(v).trim());
+/** A job from a resume, and the saved job it's about, if there is one. */
+export interface FoundJob { job: Work; at: number }
+const sameName = (a: string, b: string) => a.toLowerCase().replace(/[^\p{L}\p{N}]/gu, "") === b.toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
+
+/** Jobs in a resume that are new, or that say something the saved job doesn't. */
+export function matchJobs(have: Work[], found: Work[]): FoundJob[] {
+  const taken = new Set<number>();
+  const pairs = found.map((job) => {
+    const same = have.map((_, i) => i).filter((i) => !taken.has(i) && sameName(have[i].employer, job.employer) && sameName(have[i].title, job.title));
+    const at = same.find((i) => have[i].start === job.start) ?? same[0] ?? -1;
+    if (at >= 0) taken.add(at);
+    return { job, at };
+  });
+  return pairs.filter(({ job, at }) => at < 0 || JSON.stringify(mergeJob(have[at], job)) !== JSON.stringify(have[at]));
+}
+
+/** Dates and whether it's current come from the resume. Anything else already typed is kept. */
+export function mergeJob(old: Work, job: Work): Work {
+  return { ...old, location: old.location || job.location, description: old.description || job.description,
+    start: job.start || old.start, end: job.current ? "" : job.end || old.end, current: job.current };
+}
+
+/** Adds the chosen jobs: current ones first, then the most recent. */
+export function addJobs(have: Work[], chosen: FoundJob[]): Work[] {
+  const next = have.map((w, i) => { const c = chosen.find((x) => x.at === i); return c ? mergeJob(w, c.job) : w; });
+  const began = (w: Work) => { const m = /^(?:(\d{1,2})\/)?(\d{4})$/.exec(w.start.trim()); return m ? Number(m[2]) * 12 + Number(m[1] ?? 0) : 0; };
+  return [...next, ...chosen.filter((c) => c.at < 0).map((c) => c.job)].sort((a, b) => Number(b.current) - Number(a.current) || began(b) - began(a));
+}
+
+export const jobDates = (w: Work) => [w.start, w.current ? "now" : w.end].filter(Boolean).join(" to ");
+
+const filled = (row: object) => Object.values(row).some((v) => typeof v === "string" && v.trim());
 /** Leave out entries that were added but never filled in. */
 export const tidyProfile = (p: Profile): Profile =>
   ({ ...p, work: p.work.filter(filled), education: p.education.filter(filled), answers: p.answers.filter(filled) });
@@ -151,7 +183,7 @@ export function kitGroups(p: Profile): KitGroup[] {
     { title: "Common questions", rows: pick("work_authorized", "needs_sponsorship", "start_date", "pay", "heard_about", "relocate", "travel") },
     { title: "Your own answers", rows: p.answers.map((a) => [a.question || "Answer", a.answer]) },
     ...p.work.map((w, i): KitGroup => ({ title: `Work history ${i + 1}`, rows: [
-      ["Job title", w.title], ["Employer", w.employer], ["Location", w.location], ["Start", w.start], ["End", w.end], ["What you did", w.description]] })),
+      ["Job title", w.title], ["Employer", w.employer], ["Location", w.location], ["Start", w.start], ["End", w.current ? "Present" : w.end], ["What you did", w.description]] })),
     ...p.education.map((s, i): KitGroup => ({ title: `Education ${i + 1}`, rows: [
       ["School", s.school], ["Degree", s.degree], ["Field of study", s.subject], ["Start", s.start], ["End", s.end]] })),
     { title: "Skills and cover letter", rows: pick("skills", "cover_letter") },

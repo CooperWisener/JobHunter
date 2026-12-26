@@ -345,3 +345,8 @@ textarea.box { padding: .5rem .75rem; resize: vertical; field-sizing: content; m
 }
 @media (max-width: 439px) { .brand { font-size: 0; gap: 0; } }
 @media (prefers-reduced-motion: reduce) { *, *::before, ::backdrop { animation: none !important; transition: none !important; } }
+
+@media (max-width: 34rem) {
+  .files li { flex-wrap: wrap; }
+  .files .check { flex-basis: 100%; }
+}

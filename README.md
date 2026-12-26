@@ -36,7 +36,7 @@ It opens in your browser at http://127.0.0.1:8765. Keep the PowerShell window op
 
 ### Applying to jobs
 
-1. Open **Profile** and fill in what applications usually ask for: contact details, work history, education and common answers. You can add up to 5 resumes. JobHunter looks for your name, email, phone and links in a resume, and you choose what to keep.
+1. Open **Profile** and fill in what applications usually ask for: contact details, work history, education and common answers. You can add up to 5 resumes. JobHunter looks for your name, email, phone, links and jobs in a resume, including which job is current, and you choose what to keep. Check the jobs carefully, because resumes are laid out in many ways. For a resume you've already added, choose **Find my details**.
 2. Open a job and choose **Apply**. The listing opens in a new tab, and your answers appear in the app with a Copy button beside each one. The [browser extension](#the-browser-extension) can fill in many forms for you.
 3. When you've sent the application, choose **Yes, mark as applied**. The job is added to **Applications** with the date and your notes, and shows Applied = Y in downloads.
 
@@ -60,7 +60,7 @@ The JobHunter extension fills in application forms from your profile, in Chrome,
 
 - It was built for Greenhouse, Lever, Ashby, Workable and JazzHR forms. It can try other sites, with mixed results. Workday isn't supported yet.
 - It stays off on LinkedIn, Indeed, Glassdoor and GovernmentJobs.com, because their terms ban this or probably do. Other employers' terms are mostly unclear.
-- It never submits a form, ticks a checkbox, or changes a box that already has something in it. It leaves questions about age, race, gender, disability, veteran status, criminal history and legal agreements to you.
+- It never submits a form or changes a box that already has something in it. The only checkbox it ticks is "I currently work here", for a job your profile marks as current. It leaves questions about age, race, gender, disability, veteran status, criminal history and legal agreements to you.
 - It searches drop-down lists, such as school, degree and city, and picks an entry only when it clearly means the same thing. To do that, it types your answer into the site's own search box. Write your school's full name in your profile, because some short forms can't be matched.
 - When a question is worded in a way that could make a saved answer untrue, it leaves the box for you.
 - For a question you keep seeing, add it under **Your own answers** on the Profile page, worded the way the forms ask it.

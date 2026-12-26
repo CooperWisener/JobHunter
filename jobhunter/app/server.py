@@ -15,7 +15,7 @@ from starlette.concurrency import run_in_threadpool
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from jobhunter.app.export import filename, to_csv, to_xlsx
-from jobhunter.app.profile import MAX_RESUME_BYTES, BadResume, Notes, Profile, read_resume, resume_type, suggest_from_resume
+from jobhunter.app.profile import MAX_RESUME_BYTES, BadResume, Notes, Profile, resume_type, suggest
 from jobhunter.app.searches import Busy, SearchManager
 from jobhunter.app.store import MAX_RESUMES, Store
 from jobhunter.search import SearchRequest, search_once
@@ -190,8 +190,18 @@ def create_app(db_path: str | Path = ROOT / "data/app.db", search=search_once) -
             raise HTTPException(422, str(e)) from None
         if store.add_resume(name, kind, data) is None:
             raise HTTPException(409, f"You can keep {MAX_RESUMES} resumes. Remove one first.")
-        text, links = read_resume(data, kind)
-        return my_profile(suggested=suggest_from_resume(text, links), readable=bool(text.strip()))
+        found, readable = suggest(data, kind)
+        return my_profile(suggested=found, readable=readable)
+
+    @app.post("/api/resumes/{resume_id}/read")
+    def read_again(resume_id: str) -> dict:
+        """Look for details in a resume that's already here."""
+        found = next((r for r in store.resumes() if r["id"] == resume_id), None)
+        if not found or not Path(found["path"]).is_file():
+            raise HTTPException(404, "That resume is no longer here. Upload it again.")
+        data = Path(found["path"]).read_bytes()
+        details, readable = suggest(data, resume_type(data))
+        return my_profile(suggested=details, readable=readable)
 
     @app.get("/api/resumes/{resume_id}")
     def get_resume(resume_id: str) -> Response:
