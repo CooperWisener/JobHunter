@@ -1,0 +1,28 @@
+@font-face { font-family: "Lexend"; src: url(fonts/lexend.woff2); font-weight: 100 900; }
+@font-face { font-family: "Source Sans 3"; src: url(fonts/source-sans-3.woff2); font-weight: 200 900; }
+:root { color-scheme: light dark;
+  --bg: light-dark(#fff, #17263a); --soft: light-dark(#f0f7fc, #0f1b2b); --text: light-dark(#0f172a, #f1f5f9); --muted: light-dark(#475569, #b0bfd0);
+  --line: light-dark(#cbd5e1, #3b4d63); --primary: light-dark(#0369a1, #56bdf8); --on-primary: light-dark(#fff, #0b1a2a);
+  --good: light-dark(#15803d, #6ee7a0); --warn: light-dark(#8a5a00, #fbd063); --bad: light-dark(#b91c1c, #fca5a5); }
+* { box-sizing: border-box; margin: 0; }
+body { width: 23rem; color: var(--text); background: var(--bg); font: 1rem/1.45 "Source Sans 3", system-ui, sans-serif; }
+header { display: flex; align-items: center; gap: .5rem; padding: .75rem 1rem; border-bottom: 1px solid var(--line); }
+h1, h2 { font-family: "Lexend", system-ui, sans-serif; font-weight: 600; }
+h1 { font-size: 1.0625rem; } h2 { font-size: 1rem; }
+main { display: grid; gap: .875rem; padding: 1rem; }
+.muted { color: var(--muted); font-size: .9375rem; }
+.bad { color: var(--bad); }
+button, select { min-height: 2.75rem; padding: 0 1rem; color: var(--primary); background: transparent; border: 1px solid var(--line); border-radius: 8px; font: 600 1rem "Source Sans 3", system-ui, sans-serif; cursor: pointer; }
+select { width: 100%; color: var(--text); background: var(--bg); font-weight: 400; }
+button.main { width: 100%; color: var(--on-primary); background: var(--primary); border-color: transparent; }
+button:disabled { opacity: .6; cursor: default; }
+button.plain { min-height: 2rem; padding: 0; border: 0; text-align: left; font-size: .9375rem; text-decoration: underline; }
+:focus-visible { outline: 3px solid var(--primary); outline-offset: 2px; }
+label { display: grid; gap: .25rem; font-weight: 600; }
+section { display: grid; gap: .5rem; padding: .875rem; background: var(--soft); border-radius: 8px; }
+.filled h2 { color: var(--good); } .check h2 { color: var(--warn); }
+ul { display: grid; max-height: 13rem; padding: 0; overflow: auto; list-style: none; }
+li button { width: 100%; height: auto; min-height: 2.75rem; padding: .375rem 0; color: var(--text); border: 0; border-top: 1px solid var(--line); border-radius: 0; text-align: left; font-weight: 400; overflow-wrap: anywhere; }
+li button:hover b { text-decoration: underline; }
+li b { display: block; font-weight: 600; } li span { color: var(--muted); font-size: .875rem; }
+.row { display: flex; gap: .5rem; }

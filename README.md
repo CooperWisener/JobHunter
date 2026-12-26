@@ -2,7 +2,7 @@
 
 JobHunter is a job search app that runs on your own computer and opens in your browser. Search several job sites at once for any job title. It shows the jobs that match, works out how senior each one is, removes duplicates, and lets you download the list as an Excel or CSV file.
 
-It reads public listings without logging in to any job site. It helps you apply by keeping your answers ready to copy, but it never fills in or submits an application. You always do that yourself.
+It reads public listings without logging in to any job site. It helps you apply by keeping your answers ready to copy, and an optional browser extension can fill in many forms. It never submits an application. You always do that yourself.
 
 **Before you use it:** job sites' terms generally don't allow automated searching. Indeed's and LinkedIn's terms prohibit it, and an older version of Glassdoor's did too. The likeliest result is that a site blocks your searches for a while. Read the terms of the sites you search and decide for yourself. [docs/auto-apply-research.md](docs/auto-apply-research.md) has quotes and links.
 
@@ -37,16 +37,39 @@ It opens in your browser at http://127.0.0.1:8765. Keep the PowerShell window op
 ### Applying to jobs
 
 1. Open **Profile** and fill in what applications usually ask for: contact details, work history, education and common answers. You can add up to 5 resumes. JobHunter looks for your name, email, phone and links in a resume, and you choose what to keep.
-2. Open a job and choose **Apply**. The listing opens in a new tab, and your answers appear in the app with a Copy button beside each one.
+2. Open a job and choose **Apply**. The listing opens in a new tab, and your answers appear in the app with a Copy button beside each one. The [browser extension](#the-browser-extension) can fill in many forms for you.
 3. When you've sent the application, choose **Yes, mark as applied**. The job is added to **Applications** with the date and your notes, and shows Applied = Y in downloads.
 
-**Forms inside the app (trial).** Some employers use Greenhouse, Lever, Ashby, Workable or JazzHR and allow their form to be shown inside other pages. For those jobs, the employer's own form opens beside your answers. This worked for about 5% of the listings in one large search. We haven't confirmed that sending an application this way works, so look for the employer's confirmation. If you don't get one, use **Open in a new tab instead**.
+### The browser extension
+
+The JobHunter extension fills in application forms from your profile, in Chrome, Edge and Firefox. It's optional.
+
+**Install it**
+
+- **Chrome or Edge:** open `chrome://extensions` (or `edge://extensions`), turn on **Developer mode**, click **Load unpacked**, and choose the `extension` folder.
+- **Firefox:** open `about:debugging#/runtime/this-firefox`, click **Load Temporary Add-on**, and choose `extension/manifest.json`. Firefox removes it when you close the browser, so you'll need to load it again. Keeping it installed needs a copy signed by Mozilla, which takes a free Mozilla account ([how signing works](https://extensionworkshop.com/documentation/publish/signing-and-distribution-overview/)).
+
+**Use it**
+
+1. Open JobHunter in a tab, click the extension, then **Copy my profile**. You do this once. Later changes are picked up whenever JobHunter is open.
+2. On an application page, click the extension, then **Fill this page**. To try it safely first, start JobHunter and open http://127.0.0.1:8765/practice.html.
+3. Boxes with a solid green outline were filled in. Boxes with a dashed yellow outline need you.
+4. Check everything and submit it yourself. If the job is still open in JobHunter, the extension also offers **Mark as applied**.
+
+**What to expect**
+
+- It was built for Greenhouse, Lever, Ashby, Workable and JazzHR forms. It can try other sites, with mixed results. Workday isn't supported yet.
+- It stays off on LinkedIn, Indeed, Glassdoor and GovernmentJobs.com, because their terms ban this or probably do. Other employers' terms are mostly unclear.
+- It never submits a form, ticks a checkbox, or changes a box that already has something in it. It leaves questions about age, race, gender, disability, veteran status, criminal history and legal agreements to you.
+- When a question is worded in a way that could make a saved answer untrue, it leaves the box for you.
+- **Some sites receive your resume as soon as it's attached, before you submit.** Choose **Don't attach a resume** if you're only looking.
+- It keeps its own unencrypted copy of your profile and resumes in your browser. **Remove my details from this extension** deletes it.
 
 ### Your personal details
 
 - Your profile, resumes and applications are stored only on your computer, in `data/app.db` and `data/resumes/`. Git ignores that folder.
 - They aren't encrypted, so anyone who can use your computer account can read them.
-- JobHunter doesn't send them anywhere. When you type into an employer's form, that goes to the employer, not to JobHunter.
+- JobHunter doesn't send them anywhere. The browser extension puts them into a form only when you click **Fill this page**, and that site can then see them.
 - There's no place for your Social Security number, birth date, bank details or passwords. Don't add them to notes or answers.
 - **Delete my profile** on the Profile page removes your details and resumes. Your list of applications stays until you remove its entries.
 
@@ -68,7 +91,7 @@ If none of these apply, the level is "Unclear". You choose which levels to see, 
 - **LinkedIn blocks automated searches quickly.** JobHunter waits and retries once, then skips LinkedIn for the rest of that search. The other sites carry on. LinkedIn is off unless you turn it on.
 - **Bigger searches take longer,** because every title is searched in every city, with pauses in between. The form shows an estimate.
 - **Direct company links mostly come from Indeed.** LinkedIn and Glassdoor usually link to their own pages.
-- **Employer forms inside the app are a trial.** They load, but sending one is untested.
+- **The extension can break when a site changes its form.** Always check what it filled in.
 
 Each time the app starts, it writes a log to `logs/` with its searches and any site errors.
 
@@ -78,7 +101,7 @@ Each time the app starts, it writes a log to `logs/` with its searches and any s
 .\.venv\Scripts\python.exe -m pytest
 ```
 
-The tests don't use the internet.
+The tests don't use the internet. The extension's tests need [Node.js](https://nodejs.org): `node --test tests/extension/match.test.mjs`.
 
 To change the page itself, you also need [Node.js](https://nodejs.org). Run `npm install`, `npm test` and `npm run build` in the `web` folder. The built page is included, so you don't need Node just to use the app.
 
@@ -87,7 +110,7 @@ To change the page itself, you also need [Node.js](https://nodejs.org). Run `npm
 | File | Job |
 |---|---|
 | `app.py` | Starts the app |
-| `jobhunter/app/` | The app's server, downloads, profile, applications and employer forms |
+| `jobhunter/app/` | The app's server, downloads, profile and applications |
 | `jobhunter/search.py` | Runs a search from start to finish |
 | `jobhunter/matching.py` | Scores how close a job title is to the one you searched for |
 | `jobhunter/sources/` | Searches the job sites |
@@ -96,5 +119,6 @@ To change the page itself, you also need [Node.js](https://nodejs.org). Run `npm
 | `jobhunter/dedupe.py` | Removes duplicates |
 | `jobhunter/salary.py` | Shows pay per year |
 | `web/` | The app's page |
+| `extension/` | The browser extension. `match.js` decides which answer fits a question |
 
 Built with [JobSpy](https://github.com/speedyapply/JobSpy).

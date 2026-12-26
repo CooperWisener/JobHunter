@@ -126,7 +126,7 @@ export function Results({ search, active, kit, track }: Props) {
       )}
 
       {active && at >= 0 && (
-        <JobPanel job={shown[at]} searchId={search.id} kit={kit} track={track} applying={applyingTo === openId} onApplying={(on) => setApplyingTo(on ? openId : null)} position={`${at + 1} of ${shown.length}`} onClose={close}
+        <JobPanel job={shown[at]} kit={kit} track={track} applying={applyingTo === openId} onApplying={(on) => setApplyingTo(on ? openId : null)} position={`${at + 1} of ${shown.length}`} onClose={close}
           onPrev={at > 0 ? () => setOpenId(shown[at - 1].id) : undefined}
           onNext={at < shown.length - 1 ? () => setOpenId(shown[at + 1].id) : undefined} />
       )}

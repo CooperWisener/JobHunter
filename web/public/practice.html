@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Practice application | JobHunter</title>
+  <style>
+    body { max-width: 40rem; margin: 2rem auto; padding: 0 1rem; color: #0f172a; background: #fff; font: 1rem/1.5 system-ui, sans-serif; }
+    label, legend { display: block; margin-top: 1.25rem; font-weight: 600; }
+    fieldset { padding: 0; border: 0; } fieldset label { display: inline-block; margin: .25rem 1rem 0 0; font-weight: 400; }
+    input:not([type=radio], [type=checkbox]), select, textarea { box-sizing: border-box; width: 100%; min-height: 2.75rem; padding: .5rem; font: inherit; }
+    .check { font-weight: 400; }
+  </style>
+</head>
+<body>
+  <h1>Practice application</h1>
+  <p>This form isn't real and can't be sent. Click the JobHunter extension, then <b>Fill this page</b>, to see what it does. Green boxes were filled in. Yellow ones are for you.</p>
+  <main>
+    <label for="first">First name *</label><input id="first">
+    <label for="last">Last name *</label><input id="last">
+    <label for="mail">Email *</label><input id="mail" type="email">
+    <label for="tel">Phone</label><input id="tel" type="tel">
+    <label for="city">City</label><input id="city">
+    <label for="state">State</label><select id="state"><option>Select</option><option>Colorado</option><option>Illinois</option><option>Minnesota</option><option>Washington</option><option>Wisconsin</option></select>
+    <label for="resume">Resume *</label><input id="resume" type="file" accept=".pdf,.docx">
+    <label for="li">LinkedIn profile</label><input id="li" type="url">
+    <fieldset><legend>Are you authorized to work in the United States? *</legend><label><input type="radio" name="auth"> Yes</label><label><input type="radio" name="auth"> No</label></fieldset>
+    <fieldset><legend>Do you now, or will you in the future, require visa sponsorship? *</legend><label><input type="radio" name="visa"> Yes</label><label><input type="radio" name="visa"> No</label></fieldset>
+    <label for="move">Are you willing to relocate?</label><select id="move"><option>No answer</option><option>Yes</option><option>No</option></select>
+    <label for="office">Are you based in Chicago or willing to relocate there? *</label><select id="office"><option>No answer</option><option>Yes</option><option>No</option></select>
+    <label for="pay">Desired salary *</label><input id="pay">
+    <label for="why">Why do you want to work here? *</label><textarea id="why" rows="4"></textarea>
+    <label for="cover">Cover letter</label><textarea id="cover" rows="6"></textarea>
+    <label for="adult">Are you 18 years of age or older? *</label><select id="adult"><option>No answer</option><option>Yes</option><option>No</option></select>
+    <label for="gender">Gender</label><select id="gender"><option>Decline to answer</option><option>Female</option><option>Male</option></select>
+    <label class="check"><input type="checkbox"> I certify that my answers are true *</label>
+  </main>
+</body>
+</html>

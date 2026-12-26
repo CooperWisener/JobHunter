@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState, type FormEvent, type HTMLAttributes, type ReactNode } from "react";
 import { api } from "./api";
+import { EXTENSION_HELP } from "./ApplyPanel";
 import { ConfirmButton } from "./ConfirmButton";
 import { CheckIcon, DownloadIcon, PlusIcon, TrashIcon, UploadIcon } from "./icons";
 import { fileSize, newDetails, PROFILE_LABELS, tidyProfile } from "./logic";
@@ -68,8 +69,9 @@ export function ProfilePage({ kit, onKit }: Props) {
     <form className="profile" onSubmit={save}>
       <header>
         <h1 tabIndex={-1}>Your profile</h1>
-        <p className="lead">Fill this in once, then copy it into any application. Leave out anything you'd rather type yourself.</p>
+        <p className="lead">Fill this in once, then use it in any application. Leave out anything you'd rather type yourself.</p>
         <p className="note">This is kept only on this computer, in JobHunter's data folder, and it isn't encrypted. JobHunter never sends it anywhere.</p>
+        <p className="hint">The <a href={EXTENSION_HELP} target="_blank" rel="noopener noreferrer">JobHunter browser extension<span className="sr"> (opens a new tab)</span></a> can fill in applications from this profile. <a href="/practice.html" target="_blank">Try it on a practice form<span className="sr"> (opens a new tab)</span></a>.</p>
       </header>
 
       <Resumes resumes={kit.resumes} onKit={onKit} onFound={(s) => setFound(newDetails(draft, s))} />
@@ -148,7 +150,7 @@ export function ProfilePage({ kit, onKit }: Props) {
         </div>
       </Section>
 
-      <Section title="Delete your profile" hint="This removes your details and every resume from JobHunter. Your list of applied jobs stays.">
+      <Section title="Delete your profile" hint="This removes your details and every resume from JobHunter. Your list of applied jobs stays. The browser extension keeps its own copy, which you remove from the extension.">
         <ConfirmButton question="Delete your details and resumes? This can't be undone." confirm="Delete them" onConfirm={removeAll}>
           <TrashIcon />Delete my profile
         </ConfirmButton>

@@ -2,6 +2,7 @@
 .env
 *.json
 !/web/*.json
+!/extension/*.json
 !/jobhunter/data/*.json
 
 # The original command-line tool, kept on this computer only

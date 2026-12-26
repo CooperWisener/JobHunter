@@ -1,0 +1,178 @@
+const api = globalThis.browser ?? chrome;
+const { blocked, isFormSite } = globalThis.JobHunterPolicy;
+const APP = ["http://127.0.0.1/*", "http://localhost/*"];
+const main = document.getElementById("main");
+const BROKEN = "Something went wrong. Close this and try again.";
+
+// ---------- small helpers ----------
+
+/** h("p", { class: "muted" }, "text"). Text is always added as text, never as HTML. */
+function h(tag, props = {}, ...kids) {
+  const el = document.createElement(tag);
+  for (const [k, v] of Object.entries(props)) k.startsWith("on") ? el.addEventListener(k.slice(2), v) : v === true ? el.setAttribute(k, "") : v !== false && v != null && el.setAttribute(k, v);
+  el.append(...kids.filter((k) => k != null && k !== false));
+  return el;
+}
+const run = async (target, func, args = [], world) => (await api.scripting.executeScript({ target, func, args, injectImmediately: true, ...(world && { world }) })).map((r) => ({ frame: r.frameId, value: r.result }));
+
+const within = (ms, work) => Promise.race([work, new Promise((_, no) => setTimeout(() => no(new Error("Took too long")), ms))]);
+
+async function pageTab() {
+  const id = Number(new URLSearchParams(location.search).get("tab"));     // lets the popup be tested in a tab of its own
+  return id ? api.tabs.get(id) : (await api.tabs.query({ active: true, currentWindow: true }))[0];
+}
+
+// ---------- JobHunter itself, when it's open in another tab ----------
+
+/** Runs inside JobHunter's own page. Returns the saved details, with any resume we don't have yet. */
+async function readApp(have) {
+  if (!document.title.includes("JobHunter")) return null;
+  try {
+    const res = await fetch("/api/profile");
+    if (!res.ok) return null;
+    const { profile, resumes } = await res.json();
+    if (typeof profile?.first_name !== "string" || !Array.isArray(resumes)) return null;
+    const files = [];
+    for (const r of resumes) {
+      const file = { id: r.id, name: r.name, is_default: r.is_default };
+      if (!have.includes(r.id)) {
+        const got = await fetch(`/api/resumes/${r.id}`);
+        if (!got.ok) continue;
+        const bytes = new Uint8Array(await got.arrayBuffer());
+        let s = "";
+        for (let i = 0; i < bytes.length; i += 32768) s += String.fromCharCode(...bytes.subarray(i, i + 32768));
+        file.data = btoa(s);
+      }
+      files.push(file);
+    }
+    return { profile, resumes: files };
+  } catch { return null; }
+}
+const readApplying = () => document.querySelector("[data-applying]")?.getAttribute("data-applying") ?? "";
+const pressApplied = () => { const b = document.querySelector("[data-applying] [data-mark-applied]"); b?.click(); return !!b; };
+
+async function appTabs() {
+  try { return (await api.tabs.query({ url: APP })).filter((t) => !t.discarded); } catch { return []; }
+}
+
+/** Copy the profile from JobHunter if it's open. Returns whether it was. */
+async function copyFromApp() {
+  const { kit } = await api.storage.local.get("kit");
+  const old = kit?.resumes ?? [];
+  for (const tab of await appTabs()) {
+    const got = await within(8000, run({ tabId: tab.id }, readApp, [old.map((r) => r.id)], "MAIN")).catch(() => []);
+    const value = got[0]?.value;
+    if (!value) continue;
+    const TYPES = { pdf: "application/pdf", docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document" };
+    const resumes = value.resumes.map((r) => ({ ...r, data: r.data ?? old.find((o) => o.id === r.id)?.data, type: TYPES[r.name.split(".").pop()] ?? "" }));
+    await api.storage.local.set({ kit: { profile: value.profile, resumes, copied: Date.now() } });
+    return true;
+  }
+  return false;
+}
+
+async function jobBeingApplied() {
+  for (const tab of await appTabs()) {
+    const name = (await within(3000, run({ tabId: tab.id }, readApplying)).catch(() => []))[0]?.value;
+    if (name) return { tab, name };
+  }
+  return null;
+}
+
+// ---------- the application page ----------
+
+async function fillPage(tab, resume) {
+  const { kit } = await api.storage.local.get("kit");
+  // Only the page itself and known form sites inside it. Ads and other embedded pages never get your details.
+  // Something embedded that never finishes loading, such as a captcha, mustn't hold up the form.
+  const every = await within(2500, run({ tabId: tab.id, allFrames: true }, () => location.href)).catch(() => [{ frame: 0, value: tab.url }]);
+  const frames = every.filter((f) => f.frame === 0 || (isFormSite(f.value) && !blocked(f.value)));
+  const lines = [];
+  for (const { frame } of frames) {
+    const target = { tabId: tab.id, frameIds: [frame] };
+    await api.scripting.executeScript({ target, files: ["match.js", "fill.js"], injectImmediately: true });
+    const [r] = await run(target, (p, file) => globalThis.JobHunterFill.fill(p, file), [kit.profile, resume ?? null]);
+    lines.push(...(r?.value ?? []).map((l) => ({ ...l, frame })));
+  }
+  return lines;
+}
+const showLine = (tab, l) => run({ tabId: tab.id, frameIds: [l.frame] }, (id) => globalThis.JobHunterFill?.show(id), [l.id]);
+
+// ---------- screens ----------
+
+const ago = (t) => (new Date(t).toDateString() === new Date().toDateString() ? "today" : `on ${new Date(t).toLocaleDateString("en-US", { month: "long", day: "numeric" })}`);
+
+function setUp(problem) {
+  const note = h("p", { role: "alert", class: "bad" }, problem ?? "");
+  const go = h("button", { class: "main", onclick: async () => {
+    // Asked first, while the click still counts: Firefox can leave site access switched off.
+    const ok = await api.permissions.request({ origins: APP }).catch(() => true);
+    go.disabled = true;
+    if (ok && await copyFromApp()) return start().catch(() => setUp(BROKEN));
+    go.disabled = false;
+    note.textContent = ok ? "JobHunter isn't open in this browser. Start it, open it in a tab, then try again." : "JobHunter needs that permission to copy your profile.";
+  } }, "Copy my profile");
+  main.replaceChildren(h("h2", {}, "Copy your profile from JobHunter"),
+    h("p", { class: "muted" }, "Open JobHunter in a tab first. This extension keeps its own copy on this computer, so it can fill in applications later."), go, note);
+}
+
+function results(tab, lines) {
+  const group = (state, title, empty) => {
+    const mine = lines.filter((l) => l.state === state);
+    if (!mine.length) return empty && h("p", { class: "muted" }, empty);
+    return h("section", { class: state }, h("h2", {}, title(mine.length)),
+      h("ul", {}, ...mine.map((l) => h("li", {}, h("button", { onclick: () => showLine(tab, l) }, h("b", {}, l.label), l.why && h("span", {}, l.why))))));
+  };
+  const n = (count) => `${count} ${count === 1 ? "box" : "boxes"}`;
+  return [
+    lines.length ? null : h("p", {}, "There was nothing to fill in here. If the form is on another page, open it and try again."),
+    group("check", (c) => `${n(c)} for you to check`),
+    group("filled", (c) => `Filled in ${n(c)}`),
+    lines.length ? h("p", { class: "muted" }, "Check everything, then submit it yourself.") : null,
+  ].filter(Boolean);
+}
+
+async function start() {
+  const tab = await pageTab();
+  if (!(await api.storage.local.get("kit")).kit) return setUp();     // the first copy is made only when asked for
+  await copyFromApp();         // after that, pick up any changes
+  const { kit, resumeId } = await api.storage.local.get(["kit", "resumeId"]);
+  const p = kit.profile, reason = blocked(tab?.url ?? "");
+  const known = isFormSite(tab?.url ?? "");
+
+  const pick = h("select", { onchange: () => api.storage.local.set({ resumeId: pick.value }) },
+    ...kit.resumes.map((r) => h("option", { value: r.id }, r.name)), h("option", { value: "none" }, "Don't attach a resume"));
+  pick.value = [resumeId, kit.resumes.find((r) => r.is_default)?.id].find((id) => id === "none" || kit.resumes.some((r) => r.id === id)) ?? "none";
+
+  const answer = h("div", { role: "status", style: "display:grid;gap:.875rem" });
+  const go = h("button", { class: "main", onclick: async () => {
+    go.disabled = true; go.textContent = "Filling in";
+    try { answer.replaceChildren(...results(tab, await fillPage(tab, kit.resumes.find((r) => r.id === pick.value)))); }
+    catch { answer.replaceChildren(h("p", { class: "bad" }, "This page doesn't let extensions fill it in. Copy your answers from JobHunter instead.")); }
+    go.disabled = false; go.textContent = "Fill this page again";
+  } }, "Fill this page");
+
+  const job = await jobBeingApplied();
+  const applied = job && h("section", {}, h("h2", {}, "Sent your application?"), h("p", {}, job.name),
+    h("button", { onclick: async (e) => {
+      const done = (await run({ tabId: job.tab.id }, pressApplied).catch(() => []))[0]?.value;
+      e.target.replaceWith(h("p", { role: "status" }, done ? "Marked as applied in JobHunter." : "Open the job in JobHunter to mark it as applied."));
+    } }, "Mark as applied"));
+
+  const forget = h("button", { class: "plain", onclick: () => {
+    const yes = h("button", { onclick: async () => { await api.storage.local.clear(); setUp(); } }, "Remove them");
+    forget.replaceWith(h("div", { class: "row" }, yes, h("button", { onclick: start }, "Keep them")));
+    yes.focus();
+  } }, "Remove my details from this extension");
+
+  main.replaceChildren(...[
+    h("p", { class: "muted" }, `${[p.first_name, p.last_name].filter(Boolean).join(" ") || "Your profile has no name yet"}. Copied from JobHunter ${ago(kit.copied)}.`),
+    ...(reason ? [h("p", {}, reason)] : [
+      h("label", {}, "Resume", pick), go,
+      h("p", { class: "muted" }, known ? "Some sites receive your resume as soon as it's attached, before you submit." : "This site hasn't been tested, so check every box. Some sites receive your resume as soon as it's attached."),
+      answer]),
+    applied, forget].filter(Boolean));
+}
+
+api.storage.local.setAccessLevel?.({ accessLevel: "TRUSTED_CONTEXTS" })?.catch?.(() => {});
+start().catch(() => setUp(BROKEN));
