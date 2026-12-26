@@ -277,6 +277,30 @@ body:has(dialog[open]) { overflow: hidden; }
 .card > [role="status"]:empty { display: none; }
 .card .buttons { display: flex; flex-wrap: wrap; gap: .75rem; }
 
+/* Applying */
+.panel h2:focus { outline: 0; }
+.panel .note { margin: 1rem 0; }
+.answers { display: grid; gap: 1.75rem; margin-top: 1.75rem; }
+.answers h3, .did-apply h3 { font-size: 1.0625rem; font-weight: 600; }
+.panel .empty { margin-top: 1.75rem; }
+.copy-row { display: flex; flex: 1; align-items: center; justify-content: space-between; gap: 1rem; min-width: 0; padding: .5rem 0; }
+.copy-row > div { display: grid; min-width: 0; }
+.copy-text { max-height: 7.5rem; overflow-y: auto; font-weight: 600; white-space: pre-line; overflow-wrap: anywhere; }
+.answers section > * + .copy-row, .resume-row { border-bottom: 1px solid var(--line); }
+.resume-row { display: flex; align-items: center; gap: .25rem; }
+.resume-row + .hint { margin-top: .5rem; }
+.did-apply { display: grid; gap: .75rem; padding: 1rem 1.75rem; background: var(--sunken); border-top: 1px solid var(--line); }
+.did-apply .buttons { display: flex; flex-wrap: wrap; gap: .75rem; }
+.applied { display: grid; gap: .5rem; }
+.applied-line { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 1rem; }
+.panel-body > .applied { margin: 0 0 1.25rem; padding: 1rem 1.25rem; border: 1px solid var(--line); border-radius: 12px; }
+.applied textarea.box, .applications textarea.box { min-height: 3.5rem; }
+.applied-tag { margin-top: .375rem; color: var(--on-tint); background: var(--tint); }
+.hide-applied { width: fit-content; min-height: 2.75rem; }
+.applications .lead { margin-bottom: 1.5rem; }
+.applications ul { display: grid; gap: 1rem; list-style: none; }
+.applications h2 a { display: inline-flex; align-items: center; gap: .5rem; }
+
 /* Profile */
 .profile { display: grid; gap: 1.25rem; }
 .profile header .note { margin: 1rem 0 0; }

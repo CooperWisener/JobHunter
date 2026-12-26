@@ -85,6 +85,17 @@ class Profile(BaseModel):
         return self
 
 
+class Notes(BaseModel):
+    """Notes about an application the person has sent."""
+    notes: Text = ""
+
+    @model_validator(mode="after")
+    def _check(self):
+        if _SSN.search(self.notes):
+            raise ValueError("That looks like a Social Security number. Don't keep it here.")
+        return self
+
+
 def _texts(value):
     if isinstance(value, str):
         yield value

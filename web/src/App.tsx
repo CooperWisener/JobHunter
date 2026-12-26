@@ -1,18 +1,19 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api, ApiError } from "./api";
-import { HistoryIcon, PersonIcon, PrevIcon, SearchIcon } from "./icons";
+import { ApplicationsPage } from "./ApplicationsPage";
+import { HistoryIcon, ListIcon, PersonIcon, PrevIcon, SearchIcon } from "./icons";
 import { Library } from "./Library";
 import { BLANK, listText, siteName } from "./logic";
 import { ProfilePage } from "./ProfilePage";
 import { Results } from "./Results";
 import { SearchForm, type FormErrors } from "./SearchForm";
 import { ThemeToggle } from "./ThemeToggle";
-import type { Finished, Kit, Running, Saved, SearchForm as Form, Summary } from "./types";
+import type { Application, Finished, Kit, Running, Saved, SearchForm as Form, Summary, Tracking } from "./types";
 
 const isFinished = (s: Finished | Running): s is Finished => s.status === "done" || s.status === "cancelled";
 const idFromUrl = () => /^#\/search\/(\w+)$/.exec(location.hash)?.[1] ?? null;
-type Page = "search" | "profile";
-const pageFromUrl = (): Page => (location.hash === "#/profile" ? "profile" : "search");
+type Page = "search" | "profile" | "applications";
+const pageFromUrl = (): Page => (location.hash === "#/profile" ? "profile" : location.hash === "#/applications" ? "applications" : "search");
 const sameTitles = (a: string[], b: string[]) => a.join("\n").toLowerCase() === b.join("\n").toLowerCase();
 
 export function App() {
@@ -25,6 +26,7 @@ export function App() {
   const [starting, setStarting] = useState(false);
   const [page, setPage] = useState<Page>(pageFromUrl);
   const [kit, setKit] = useState<Kit | null>(null);
+  const [applications, setApplications] = useState<Application[]>([]);
   const [kitError, setKitError] = useState("");
   const latest = useRef(form); // up to date even between renders, e.g. when leaving a box and pressing Search in one click
   const watching = useRef<string | null>(null);
@@ -74,7 +76,7 @@ export function App() {
 
   useEffect(() => {
     api.saved().then(setSaved).catch(fail);
-    api.profile().then(setKit).catch((e: Error) => setKitError(e.message));
+    Promise.all([api.profile(), api.applications()]).then(([k, a]) => { setKit(k); setApplications(a); }).catch((e: Error) => setKitError(e.message));
     refreshRecent().then((r) => {
       const id = r.running ?? idFromUrl();
       if (id) void show(id, true, false);
@@ -100,7 +102,7 @@ export function App() {
     if (firstPage.current) { firstPage.current = false; return; }
     if (page === "search") return;
     scrollTo(0, 0);
-    document.getElementById("page-heading")?.focus();
+    document.querySelector<HTMLElement>(`[data-page="${page}"] h1`)?.focus();
   }, [page]);
 
   // Once new results are on the page, move there so keyboard and screen reader users land on them.
@@ -149,6 +151,21 @@ export function App() {
   const pastTitles = useMemo(
     () => [...new Set([...saved.flatMap((s) => s.request.titles), ...recent.flatMap((r) => r.searched)])], [saved, recent]);
 
+  const resultsId = results?.id;
+  const track = useMemo<Tracking>(() => {
+    const change = async (work: Promise<Application[]>) => {
+      setApplications(await work);
+      if (!resultsId) return;
+      const fresh = await api.search(resultsId); // the server knows which other listings are the same job
+      if (isFinished(fresh)) setResults((now) => (now?.id === fresh.id ? fresh : now));
+    };
+    return {
+      applied: (job) => change(api.applied(resultsId!, job.id)),
+      notes: (id, notes) => change(api.setNotes(id, notes)),
+      remove: (id) => change(api.removeApplication(id)),
+    };
+  }, [resultsId]);
+
   function home() {
     setPage("search");
     if (running) return history.pushState(null, "", `#/search/${running.id}`);
@@ -172,6 +189,7 @@ export function App() {
         <button type="button" className="brand" onClick={home} aria-label="JobHunter, start page"><span><SearchIcon /></span>JobHunter</button>
         <div className="top-actions">
           {page === "search" && !atHome && <button type="button" className="button plain" popoverTarget="library-menu"><HistoryIcon />Saved and recent</button>}
+          <a className="button plain" href="#/applications" aria-current={page === "applications" ? "page" : undefined}><ListIcon />Applications</a>
           <a className="button plain" href="#/profile" aria-current={page === "profile" ? "page" : undefined}><PersonIcon />Profile</a>
           <ThemeToggle />
         </div>
@@ -180,15 +198,15 @@ export function App() {
       {/* Pages stay in place while hidden, so filters and half-typed details are still there on return. */}
       <main className="page" hidden={page === "search"}>
         <a className="button plain back" href={running || results ? `#/search/${(running ?? results)!.id}` : "#/"}><PrevIcon />{running || !results ? "Back to search" : "Back to results"}</a>
-        <div hidden={page !== "profile"}>
-          {kit ? <ProfilePage kit={kit} onKit={setKit} /> : kitError && <p className="error" role="alert">{kitError}</p>}
-        </div>
+        {kitError && <p className="error" role="alert">{kitError}</p>}
+        <div data-page="profile" hidden={page !== "profile"}>{kit && <ProfilePage kit={kit} onKit={setKit} />}</div>
+        {kit && page === "applications" && <div data-page="applications"><ApplicationsPage applications={applications} track={track} /></div>}
       </main>
       <div className="layout" hidden={page !== "search"}>
         <SearchForm form={form} errors={errors} busy={starting || !!running} saved={isSaved} pastTitles={pastTitles}
           onChange={change} onSearch={search} onSave={save} />
         <main>
-          {running ? <Progress run={running} /> : results ? <Results key={results.id} search={results} active={page === "search"} /> : (
+          {running ? <Progress run={running} /> : results ? <Results key={results.id} search={results} active={page === "search"} kit={kit} track={track} /> : (
             <>
               <h1>Find jobs across Indeed, Glassdoor and LinkedIn</h1>
               <p className="lead">Search several job titles and cities at once, see the experience each job asks for, and download the list.</p>

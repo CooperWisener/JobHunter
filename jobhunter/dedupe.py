@@ -58,8 +58,12 @@ def norm_title(title: str | None) -> str:
     return " ".join(w for w in words if w not in _TITLE_NOISE)
 
 
+def opening_key(title: str, company: str, location: str) -> str:
+    return f"{norm_company(company)}|{norm_title(title)}|{norm(location)}"
+
+
 def fuzzy_key(job: Job) -> str:
-    return f"{norm_company(job.company)}|{norm_title(job.title)}|{norm(job.location)}"
+    return opening_key(job.title, job.company, job.location)
 
 
 def text_key(job: Job) -> str:

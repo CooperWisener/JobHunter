@@ -17,7 +17,7 @@ COLUMNS = [
     ("Match %", "match", 9), ("Job Title", "title", 45), ("Searched For", "searched_title", 24), ("Company", "company", 28), ("Location", "location", 20),
     ("Level", "level", 17), ("Experience Needed", "experience", 24), ("Why This Level", "level_reason", 34),
     ("Salary Range", "pay", 25), ("Date Posted", "date_posted", 13), ("Date Collected", "date_collected", 14),
-    ("Source", "source", 12), ("Apply Link", "link", 11), ("Applied", None, 9),
+    ("Source", "source", 12), ("Apply Link", "link", 11), ("Applied", "application", 9),
 ]
 HEADERS = [c[0] for c in COLUMNS]
 _LINK_STYLE = Font(color="0563C1", underline="single")
@@ -28,8 +28,12 @@ def to_csv(jobs: list[dict]) -> bytes:
     w = csv.writer(out)
     w.writerow(HEADERS)
     for j in jobs:
-        w.writerow([_csv_safe(j.get(key)) if key else "N" for _, key, _ in COLUMNS])
+        w.writerow([_csv_safe(_value(j, key)) for _, key, _ in COLUMNS])
     return out.getvalue().encode("utf-8-sig")       # -sig so Excel reads accents correctly
+
+
+def _value(job: dict, key: str):
+    return ("Y" if job.get(key) else "N") if key == "application" else job.get(key)
 
 
 def _csv_safe(v):
@@ -48,7 +52,7 @@ def to_xlsx(jobs: list[dict]) -> bytes:
         cell.font, cell.fill = Font(bold=True), PatternFill("solid", fgColor="E6EBF2")
     for r, job in enumerate(jobs, start=2):
         for c, (_, key, _) in enumerate(COLUMNS, start=1):
-            _fill(ws.cell(r, c), key, job.get(key) if key else "N")
+            _fill(ws.cell(r, c), key, _value(job, key))
     for i, (_, _, width) in enumerate(COLUMNS, start=1):
         ws.column_dimensions[get_column_letter(i)].width = width
     ws.freeze_panes = "A2"
@@ -63,7 +67,7 @@ def to_xlsx(jobs: list[dict]) -> bytes:
     return out.getvalue()
 
 
-def _fill(cell, key: str | None, value) -> None:
+def _fill(cell, key: str, value) -> None:
     if value in (None, ""):
         return
     if key in ("date_posted", "date_collected"):

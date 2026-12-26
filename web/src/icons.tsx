@@ -19,3 +19,6 @@ export const NextIcon = icon(<path d="m9 5 7 7-7 7" />);
 export const PersonIcon = icon(<><circle cx="12" cy="8" r="4" /><path d="M4.5 20.5a7.5 7.5 0 0 1 15 0" /></>);
 export const PlusIcon = icon(<path d="M12 5v14M5 12h14" />);
 export const UploadIcon = icon(<path d="M12 15V3M7 8l5-5 5 5M4 20h16" />);
+export const CopyIcon = icon(<><rect x="9" y="9" width="11" height="11" rx="2" /><path d="M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1" /></>);
+export const CheckIcon = icon(<path d="m5 12.5 4.5 4.5L19 7.5" />);
+export const ListIcon = icon(<path d="m3.5 6 1.5 1.5L8 4.5M3.5 13 5 14.5l3-3M12 6h9M12 13h9M12 20h9M4 20h3" />);

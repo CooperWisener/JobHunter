@@ -4,7 +4,7 @@ import { DownloadIcon } from "./icons";
 import { JobPanel } from "./JobPanel";
 import { LevelTag } from "./LevelTag";
 import { filterJobs, listText, placesText, postedText, siteName, sortJobs, startsDescending, type Sort, type SortKey } from "./logic";
-import type { Finished, Job } from "./types";
+import type { Finished, Job, Kit, Tracking } from "./types";
 
 const COLUMNS: [SortKey, string][] = [
   ["title", "Job"], ["location", "Location"], ["level", "Level"], ["pay_sort", "Yearly pay"], ["date_posted", "Posted"], ["match", "Match"],
@@ -14,23 +14,33 @@ const SORTS: [SortKey, string][] = [
   ["title", "Job title"], ["company", "Company"], ["location", "Location"], ["level", "Level"], ["source", "Job site"],
 ];
 
-export function Results({ search, active }: { search: Finished; active: boolean }) {
+interface Props { search: Finished; active: boolean; kit: Kit | null; track: Tracking }
+
+export function Results({ search, active, kit, track }: Props) {
   const [sort, setSort] = useState<Sort>({ key: "match", desc: true });
   const [text, setText] = useState("");
   const [level, setLevel] = useState("");
   const [title, setTitle] = useState("");
   const [openId, setOpenId] = useState<string | null>(null);
+  const [hideApplied, setHideApplied] = useState(false);
+  const [applyingTo, setApplyingTo] = useState<string | null>(null); // kept here so a trip to the Profile page comes back to it
 
   const levels = useMemo(() => [...new Set(search.jobs.map((j) => j.level))].sort(), [search]);
-  const shown = useMemo(() => sortJobs(filterJobs(search.jobs, text, level, title), sort), [search, text, level, title, sort]);
+  const appliedTo = search.jobs.filter((j) => j.application).length;
+  const shown = useMemo(() => {
+    // The open job stays in the list, so marking it as applied doesn't make it vanish.
+    const jobs = hideApplied ? search.jobs.filter((j) => !j.application || j.id === openId) : search.jobs;
+    return sortJobs(filterJobs(jobs, text, level, title), sort);
+  }, [search, text, level, title, sort, hideApplied, openId]);
   const hidden = Object.entries(search.hidden).sort((a, b) => b[1] - a[1]);
   const respelled = search.searched.filter((t) => !search.request.titles.some((x) => x.toLowerCase() === t.toLowerCase()));
   const at = shown.findIndex((j) => j.id === openId);
 
   function close() {
     const row = document.getElementById(`job-${openId}`); // the job last shown, which may not be the one first opened
-    setOpenId(null);
-    requestAnimationFrame(() => row?.focus());
+    setOpenId(null); setApplyingTo(null);
+    // The row is gone if applied jobs are hidden and this one was just marked.
+    requestAnimationFrame(() => (row?.isConnected ? row : document.getElementById("results-heading"))?.focus());
   }
 
   function sortBy(key: SortKey) {
@@ -82,12 +92,13 @@ export function Results({ search, active }: { search: Finished; active: boolean 
                 {SORTS.map(([key, name]) => <option key={key} value={key}>{name}</option>)}
               </select></label>
           </div>
+          {appliedTo > 0 && <label className="check hide-applied"><input type="checkbox" checked={hideApplied} onChange={() => setHideApplied(!hideApplied)} />Hide {appliedTo} you've applied to</label>}
           <p className="count hint" role="status">{shown.length === search.count ? "" : `Showing ${shown.length} of ${search.count}`}</p>
 
           {shown.length === 0 ? (
             <div className="empty">
               <h2>Nothing matches those filters</h2>
-              <button type="button" className="button" onClick={() => { setText(""); setLevel(""); setTitle(""); }}>Show all {search.count} jobs</button>
+              <button type="button" className="button" onClick={() => { setText(""); setLevel(""); setTitle(""); setHideApplied(false); }}>Show all {search.count} jobs</button>
             </div>
           ) : (
             <div className="table-wrap">
@@ -115,7 +126,7 @@ export function Results({ search, active }: { search: Finished; active: boolean 
       )}
 
       {active && at >= 0 && (
-        <JobPanel job={shown[at]} position={`${at + 1} of ${shown.length}`} onClose={close}
+        <JobPanel job={shown[at]} kit={kit} track={track} applying={applyingTo === openId} onApplying={(on) => setApplyingTo(on ? openId : null)} position={`${at + 1} of ${shown.length}`} onClose={close}
           onPrev={at > 0 ? () => setOpenId(shown[at - 1].id) : undefined}
           onNext={at < shown.length - 1 ? () => setOpenId(shown[at + 1].id) : undefined} />
       )}
@@ -129,6 +140,7 @@ function Row({ job: j, onOpen }: { job: Job; onOpen: () => void }) {
       <td role="cell" className="c-title">
         <button type="button" id={`job-${j.id}`} aria-haspopup="dialog" onClick={(e) => { e.stopPropagation(); onOpen(); }}>{j.title}</button>
         <span className="sub">{j.company}</span>
+        {j.application && <span className="tag applied-tag">Applied</span>}
       </td>
       <td role="cell" className="c-location">{j.location}</td>
       <td role="cell" className="c-level"><LevelTag level={j.level} />{j.experience !== "Not listed" && <span className="sub">{j.experience}</span>}</td>

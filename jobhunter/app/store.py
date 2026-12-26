@@ -8,8 +8,10 @@ import shutil
 import sqlite3
 import uuid
 from contextlib import closing
-from datetime import datetime
+from datetime import date, datetime
 from pathlib import Path
+
+from jobhunter.dedupe import opening_key
 
 KEEP_SEARCHES = 20
 MAX_RESUMES = 5
@@ -28,6 +30,10 @@ class Store:
             db.execute("CREATE TABLE IF NOT EXISTS profile (id INTEGER PRIMARY KEY CHECK (id = 1), data TEXT)")
             db.execute("CREATE TABLE IF NOT EXISTS resumes ("
                        " id TEXT PRIMARY KEY, name TEXT, size INTEGER, added_at TEXT, is_default INTEGER)")
+            # Applications keep their own copy of the job, because old searches are cleared out.
+            db.execute("CREATE TABLE IF NOT EXISTS applications ("
+                       " id TEXT PRIMARY KEY, opening TEXT, title TEXT, company TEXT, location TEXT, link TEXT,"
+                       " source TEXT, applied_on TEXT, notes TEXT)")
 
     def _open(self) -> sqlite3.Connection:
         # A connection per call: requests and searches run on different threads.
@@ -69,8 +75,40 @@ class Store:
         with closing(self._open()) as db:
             r = db.execute("SELECT * FROM searches WHERE id = ?", (search_id,)).fetchone()
         return r and {"id": r["id"], "request": json.loads(r["request"]), "finished_at": r["finished_at"],
-                      **json.loads(r["summary"]), "jobs": json.loads(r["jobs"])}
+                      **json.loads(r["summary"]), "jobs": self._mark_applied(json.loads(r["jobs"]))}
 
+    # ---------- jobs applied to ----------
+
+    def applications(self) -> list[dict]:
+        with closing(self._open()) as db:
+            rows = db.execute("SELECT * FROM applications ORDER BY applied_on DESC, rowid DESC").fetchall()
+        return [{k: r[k] for k in r.keys() if k != "opening"} for r in rows]
+
+    def add_application(self, job: dict) -> None:
+        """Record today as the day this person applied. Does nothing if the job is already recorded."""
+        if self._mark_applied([job])[0]["application"]:
+            return
+        with closing(self._open()) as db, db:
+            db.execute("INSERT INTO applications VALUES (?, ?, ?, ?, ?, ?, ?, ?, '')",
+                       (job["id"], _opening(job), job["title"], job["company"], job["location"], job["link"],
+                        job["source"], date.today().isoformat()))
+
+    def set_notes(self, application_id: str, notes: str) -> bool:
+        with closing(self._open()) as db, db:
+            return db.execute("UPDATE applications SET notes = ? WHERE id = ?", (notes, application_id)).rowcount > 0
+
+    def delete_application(self, application_id: str) -> None:
+        with closing(self._open()) as db, db:
+            db.execute("DELETE FROM applications WHERE id = ?", (application_id,))
+
+    def _mark_applied(self, jobs: list[dict]) -> list[dict]:
+        """Add each job's application, if there is one. Another site's copy of the same opening counts too."""
+        with closing(self._open()) as db:
+            rows = db.execute("SELECT id, opening, applied_on, notes FROM applications").fetchall()
+        info = [{"id": r["id"], "applied_on": r["applied_on"], "notes": r["notes"]} for r in rows]
+        by_id = {a["id"]: a for a in info}
+        by_opening = {r["opening"]: a for r, a in zip(rows, info) if r["opening"]}
+        return [j | {"application": by_id.get(j["id"]) or by_opening.get(_opening(j))} for j in jobs]
 
     # ---------- application profile ----------
 
@@ -125,6 +163,11 @@ class Store:
             db.execute("DELETE FROM resumes WHERE id = ?", (resume_id,))
         if found["is_default"] and (left := self.resumes()):
             self.set_default_resume(left[0]["id"])
+
+
+def _opening(job: dict) -> str | None:
+    """The same opening has the same key on every site. None if there's no company to tell openings apart."""
+    return opening_key(job["title"], job["company"], job["location"]) if job["company"] else None
 
 
 def safe_name(name: str, kind: str) -> str:

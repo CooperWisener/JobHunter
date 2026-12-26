@@ -1,11 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { BLANK, durationText, estimateSeconds, filterJobs, newDetails, parseCity, parseDescription, placesText, postedText, sortJobs, tidyProfile } from "./logic";
+import { BLANK, durationText, estimateSeconds, dateText, filterJobs, kitGroups, newDetails, parseCity, parseDescription, placesText, postedText, sortJobs, tidyProfile } from "./logic";
 import type { Job, Profile } from "./types";
 
 const job = (over: Partial<Job>): Job => ({
   id: "x", match: 90, title: "Data Analyst", searched_title: "Data Analyst", company: "Acme", location: "Chicago, IL", level: "Entry",
   level_reason: "", experience: "Not listed", pay: "", pay_sort: null, date_posted: null, date_collected: null,
-  source: "Indeed", description: "", link: "", ...over,
+  source: "Indeed", description: "", link: "", application: null, ...over,
 });
 const ids = (jobs: Job[]) => jobs.map((j) => j.id).join("");
 
@@ -73,4 +73,19 @@ it("offers only resume details the profile doesn't already say", () => {
 it("drops entries that were never filled in", () => {
   const p = { work: [], education: [{ school: " " }, { school: "State" }], answers: [{ question: "", answer: "" }] } as unknown as Profile;
   expect(tidyProfile(p)).toEqual({ work: [], education: [{ school: "State" }], answers: [] });
+});
+
+it("groups saved answers and skips blanks", () => {
+  const p = { first_name: "Jo", last_name: "Lee", phone: "", work_authorized: "Yes", needs_sponsorship: "Yes", skills: " ",
+    answers: [{ question: "Why?", answer: "Because" }], work: [{ title: "Analyst", employer: "Acme" }], education: [] };
+  const blank = Object.fromEntries(["preferred_name", "email", "street", "city", "state", "zip", "country", "linkedin", "github", "website",
+    "start_date", "pay", "relocate", "travel", "cover_letter"].map((k) => [k, ""]));
+  const work = { location: "", start: "", end: "", description: "" };
+  expect(kitGroups({ ...blank, ...p, work: [{ ...p.work[0], ...work }] } as unknown as Profile)).toEqual([
+    { title: "Contact details", rows: [["Full name", "Jo Lee"], ["First name", "Jo"], ["Last name", "Lee"]] },
+    { title: "Common questions", rows: [["Authorized to work in the US?", "Yes"], ["Need visa sponsorship, now or later?", "Yes"]] },
+    { title: "Your own answers", rows: [["Why?", "Because"]] },
+    { title: "Work history 1", rows: [["Job title", "Analyst"], ["Employer", "Acme"]] },
+  ]);
+  expect(dateText("2026-12-01")).toBe("December 1, 2026");
 });

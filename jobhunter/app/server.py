@@ -15,7 +15,7 @@ from starlette.concurrency import run_in_threadpool
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from jobhunter.app.export import filename, to_csv, to_xlsx
-from jobhunter.app.profile import MAX_RESUME_BYTES, BadResume, Profile, read_resume, resume_type, suggest_from_resume
+from jobhunter.app.profile import MAX_RESUME_BYTES, BadResume, Notes, Profile, read_resume, resume_type, suggest_from_resume
 from jobhunter.app.searches import Busy, SearchManager
 from jobhunter.app.store import MAX_RESUMES, Store
 from jobhunter.search import SearchRequest, search_once
@@ -132,6 +132,30 @@ def create_app(db_path: str | Path = ROOT / "data/app.db", search=search_once) -
     def unsave(saved_id: int) -> list[dict]:
         store.delete_saved(saved_id)
         return store.saved()
+
+    @app.get("/api/applications")
+    def applications() -> list[dict]:
+        return store.applications()
+
+    @app.post("/api/searches/{search_id}/jobs/{job_id}/applied", status_code=201)
+    def applied(search_id: str, job_id: str) -> list[dict]:
+        store.add_application(find_job(search_id, job_id))
+        return store.applications()
+
+    @app.put("/api/applications/{application_id}")
+    def set_notes(application_id: str, req: Notes) -> list[dict]:
+        if not store.set_notes(application_id, req.notes):
+            raise HTTPException(404, "That job is no longer in your applications.")
+        return store.applications()
+
+    @app.delete("/api/applications/{application_id}")
+    def remove_application(application_id: str) -> list[dict]:
+        store.delete_application(application_id)
+        return store.applications()
+
+    def find_job(search_id: str, job_id: str) -> dict:
+        found = store.search(search_id) or _missing()
+        return next((j for j in found["jobs"] if j["id"] == job_id), None) or _missing()
 
     def my_profile(**extra) -> dict:
         return {"profile": Profile(**store.profile()).model_dump(), "resumes": store.resumes(), **extra}

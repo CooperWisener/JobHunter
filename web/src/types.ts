@@ -35,6 +35,7 @@ export interface Job {
   source: string;
   description: string;
   link: string;
+  application: Pick<Application, "id" | "applied_on" | "notes"> | null;
 }
 
 export interface Summary {
@@ -85,3 +86,14 @@ export interface Resume { id: string; name: string; size: number; added_at: stri
 
 /** Everything needed to apply: the person's details and their resumes. */
 export interface Kit { profile: Profile; resumes: Resume[] }
+
+export interface Application {
+  id: string; title: string; company: string; location: string; link: string; source: string; applied_on: string; notes: string;
+}
+
+/** Ways to change the list of jobs applied to. Each keeps the results on screen up to date. */
+export interface Tracking {
+  applied: (job: Job) => Promise<void>;
+  notes: (applicationId: string, notes: string) => Promise<void>;
+  remove: (applicationId: string) => Promise<void>;
+}

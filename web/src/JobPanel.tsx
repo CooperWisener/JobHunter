@@ -1,15 +1,18 @@
 import { useEffect, useRef } from "react";
+import { Applied, ApplyPanel } from "./ApplyPanel";
 import { CloseIcon, LinkIcon, NextIcon, PrevIcon } from "./icons";
 import { parseDescription, postedText } from "./logic";
 import { LevelTag } from "./LevelTag";
-import type { Job } from "./types";
+import type { Job, Kit, Tracking } from "./types";
 
-interface Props { job: Job; position: string; onClose: () => void; onPrev?: () => void; onNext?: () => void }
+interface Props { job: Job; position: string; kit: Kit | null; track: Tracking; applying: boolean; onApplying: (on: boolean) => void; onClose: () => void; onPrev?: () => void; onNext?: () => void }
 
 /** Slides in from the right with everything about one job. Escape or a click outside closes it. */
-export function JobPanel({ job: j, position, onClose, onPrev, onNext }: Props) {
+export function JobPanel({ job: j, position, kit, track, applying, onApplying, onClose, onPrev, onNext }: Props) {
   const dialog = useRef<HTMLDialogElement>(null);
   const body = useRef<HTMLDivElement>(null);
+
+  const apply = useRef<HTMLAnchorElement>(null);
 
   useEffect(() => {
     const d = dialog.current!;
@@ -34,13 +37,15 @@ export function JobPanel({ job: j, position, onClose, onPrev, onNext }: Props) {
           <span className="hint" role="status">{position}</span>
           <button type="button" className="icon-button" aria-label="Close" title="Close" onClick={onClose}><CloseIcon /></button>
         </div>
+        {applying ? <ApplyPanel job={j} kit={kit} track={track} onBack={() => { onApplying(false); requestAnimationFrame(() => apply.current?.focus()); }} /> : (
         <div className="panel-body" ref={body} tabIndex={-1}>
           <h2 id="panel-title">{j.title}</h2>
           <p className="panel-company">{[j.company, j.location].filter(Boolean).join(", ")}</p>
           <div className="panel-actions">
-            {j.link && <a className="button primary" href={j.link} target="_blank" rel="noopener noreferrer">Apply<LinkIcon /><span className="sr">(opens a new tab)</span></a>}
+            {j.link && <a ref={apply} className={j.application ? "button" : "button primary"} href={j.link} target="_blank" rel="noopener noreferrer" onClick={() => onApplying(true)}>{j.application ? "Open again" : "Apply"}<LinkIcon /><span className="sr">(opens a new tab)</span></a>}
             <LevelTag level={j.level} />
           </div>
+          {j.application && <Applied key={j.id} job={j} track={track} />}
           <dl>{facts.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
           <div className="description">
             {j.description ? parseDescription(j.description).map((b, i) =>
@@ -50,6 +55,7 @@ export function JobPanel({ job: j, position, onClose, onPrev, onNext }: Props) {
               : <p>The site didn't share a description. Open the listing to read it.</p>}
           </div>
         </div>
+        )}
       </div>
     </dialog>
   );

@@ -132,3 +132,29 @@ export const tidyProfile = (p: Profile): Profile =>
   ({ ...p, work: p.work.filter(filled), education: p.education.filter(filled), answers: p.answers.filter(filled) });
 
 export const fileSize = (bytes: number) => (bytes < 1_000_000 ? `${Math.max(1, Math.round(bytes / 1000))} KB` : `${(bytes / 1_000_000).toFixed(1)} MB`);
+
+export function dateText(iso: string): string {
+  const [y, m, d] = iso.split("-").map(Number);
+  return new Date(y, m - 1, d).toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric" });
+}
+
+export interface KitGroup { title: string; rows: [label: string, value: string][] }
+
+/** The saved answers in the order forms usually ask for them. Anything left blank is skipped. */
+export function kitGroups(p: Profile): KitGroup[] {
+  const pick = (...keys: (keyof Profile)[]) => keys.map((k): [string, string] => [PROFILE_LABELS[k]!, p[k] as string]);
+  const groups: KitGroup[] = [
+    { title: "Contact details", rows: [
+      ["Full name", p.first_name && p.last_name ? `${p.first_name} ${p.last_name}` : ""],
+      ...pick("first_name", "last_name", "preferred_name", "email", "phone", "street", "city", "state", "zip", "country")] },
+    { title: "Links", rows: pick("linkedin", "github", "website") },
+    { title: "Common questions", rows: pick("work_authorized", "needs_sponsorship", "start_date", "pay", "relocate", "travel") },
+    { title: "Your own answers", rows: p.answers.map((a) => [a.question || "Answer", a.answer]) },
+    ...p.work.map((w, i): KitGroup => ({ title: `Work history ${i + 1}`, rows: [
+      ["Job title", w.title], ["Employer", w.employer], ["Location", w.location], ["Start", w.start], ["End", w.end], ["What you did", w.description]] })),
+    ...p.education.map((s, i): KitGroup => ({ title: `Education ${i + 1}`, rows: [
+      ["School", s.school], ["Degree", s.degree], ["Field of study", s.subject], ["Start", s.start], ["End", s.end]] })),
+    { title: "Skills and cover letter", rows: pick("skills", "cover_letter") },
+  ];
+  return groups.map((g) => ({ ...g, rows: g.rows.filter(([, v]) => v.trim()) })).filter((g) => g.rows.length);
+}

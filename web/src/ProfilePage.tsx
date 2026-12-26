@@ -60,7 +60,7 @@ export function ProfilePage({ kit, onKit }: Props) {
   return (
     <form className="profile" onSubmit={save}>
       <header>
-        <h1 id="page-heading" tabIndex={-1}>Your profile</h1>
+        <h1 tabIndex={-1}>Your profile</h1>
         <p className="lead">Fill this in once, then copy it into any application. Leave out anything you'd rather type yourself.</p>
         <p className="note">This is kept only on this computer, in JobHunter's data folder, and it isn't encrypted. JobHunter never sends it anywhere.</p>
       </header>
