@@ -16,7 +16,7 @@ export function ApplicationsPage({ applications, track }: { applications: Applic
       {n === 0 ? (
         <div className="empty">
           <h2>No applications yet</h2>
-          <p>Open a job from your results and choose Apply. When you've sent the application, mark it there and it's added to this list.</p>
+          <p>Open a job from your results. Once you've applied, here or on another site, choose Mark as applied and it's added to this list.</p>
           <a className="button primary" href="#/">Find jobs</a>
         </div>
       ) : (

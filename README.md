@@ -38,7 +38,7 @@ It opens in your browser at http://127.0.0.1:8765. Keep the PowerShell window op
 
 1. Open **Profile** and fill in what applications usually ask for: contact details, work history, education and common answers. You can add up to 5 resumes. JobHunter looks for your name, email, phone, links and jobs in a resume, including which job is current, and you choose what to keep. Check the jobs carefully, because resumes are laid out in many ways. For a resume you've already added, choose **Find my details**.
 2. Open a job and choose **Apply**. The listing opens in a new tab, and your answers appear in the app with a Copy button beside each one. The [browser extension](#the-browser-extension) can fill in many forms for you.
-3. When you've sent the application, choose **Yes, mark as applied**. The job is added to **Applications** with the date and your notes, and shows Applied = Y in downloads.
+3. When you've sent the application, choose **Yes, mark as applied**. If you applied some other way, open the job and choose **Mark as applied** instead. The job is added to **Applications** with the date and your notes, and shows Applied = Y in downloads.
 
 ### The browser extension
 

@@ -1,6 +1,6 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Applied, ApplyPanel } from "./ApplyPanel";
-import { CloseIcon, LinkIcon, NextIcon, PrevIcon } from "./icons";
+import { CheckIcon, CloseIcon, LinkIcon, NextIcon, PrevIcon } from "./icons";
 import { parseDescription, postedText } from "./logic";
 import { LevelTag } from "./LevelTag";
 import type { Job, Kit, Tracking } from "./types";
@@ -20,7 +20,17 @@ export function JobPanel({ job: j, position, kit, track, applying, onApplying, o
     d.showModal();
     return () => d.close();
   }, []);
-  useEffect(() => { body.current?.scrollTo(0, 0); }, [j.id]);
+  useEffect(() => { body.current?.scrollTo(0, 0); setError(""); }, [j.id]);
+
+  // For a job applied to some other way, without going through Apply here.
+  const [marking, setMarking] = useState(false);
+  const [error, setError] = useState("");
+  async function mark() {
+    setMarking(true); setError("");
+    try { await track.applied(j); body.current?.focus(); }        // the button goes away once it's marked
+    catch (e) { setError((e as Error).message); }
+    finally { setMarking(false); }
+  }
 
   const facts: [string, string][] = [
     ["Experience needed", j.experience], ["Yearly pay", j.pay || "Not listed"], ["Why this level", j.level_reason],
@@ -44,8 +54,10 @@ export function JobPanel({ job: j, position, kit, track, applying, onApplying, o
           <p className="panel-company">{[j.company, j.location].filter(Boolean).join(", ")}</p>
           <div className="panel-actions">
             {j.link && <a ref={(el) => { apply.current = el; }} className={j.application ? "button" : "button primary"} href={j.link} target="_blank" rel="noopener noreferrer" onClick={() => onApplying(true)}>{j.application ? "Open again" : "Apply"}<LinkIcon /><span className="sr">(opens a new tab)</span></a>}
+            {!j.application && <button type="button" className="button" disabled={marking} onClick={mark}><CheckIcon />Mark as applied</button>}
             <LevelTag level={j.level} />
           </div>
+          {error && <p className="error" role="alert">{error}</p>}
           {j.application && <Applied key={j.id} job={j} track={track} />}
           <dl>{facts.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
           <div className="description">
