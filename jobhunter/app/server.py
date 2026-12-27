@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+from collections.abc import Callable
 from functools import lru_cache
 from pathlib import Path
 from typing import Literal
@@ -54,7 +55,9 @@ def find_cities(q: str, limit: int = 8) -> list[str]:
     return [n for low, n in _cities() if low.startswith(q)][:limit] if len(q) >= 2 else []
 
 
-def create_app(db_path: str | Path = ROOT / "data/app.db", search=search_once) -> FastAPI:
+def create_app(db_path: str | Path = ROOT / "data/app.db", search=search_once, version: str = "",
+               quit_app: Callable[[], None] | None = None) -> FastAPI:
+    """quit_app is only given by the downloaded app, which has no window to close."""
     app = FastAPI(title="JobHunter", docs_url=None, redoc_url=None, openapi_url=None)
     store = Store(db_path)
     searches = SearchManager(store, search)
@@ -88,6 +91,17 @@ def create_app(db_path: str | Path = ROOT / "data/app.db", search=search_once) -
     @app.exception_handler(HTTPException)
     async def http_error(_, exc: HTTPException):
         return JSONResponse({"error": exc.detail}, status_code=exc.status_code)
+
+    @app.get("/api/about")
+    def about() -> dict:
+        return {"version": version, "installed": quit_app is not None}
+
+    @app.post("/api/quit")
+    def quit_now() -> dict:
+        if quit_app is None:
+            raise HTTPException(409, "Press Ctrl+C in the window where JobHunter is running.")
+        quit_app()
+        return {"stopped": True}
 
     @app.get("/api/cities")
     def cities(q: str = "") -> list[str]:
