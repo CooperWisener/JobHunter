@@ -15,7 +15,7 @@ from openpyxl.worksheet.datavalidation import DataValidation
 # (header, key in the job row, width in characters)
 COLUMNS = [
     ("Match %", "match", 9), ("Job Title", "title", 45), ("Searched For", "searched_title", 24), ("Company", "company", 28), ("Location", "location", 20),
-    ("Level", "level", 17), ("Experience Needed", "experience", 24), ("Why This Level", "level_reason", 34),
+    ("Level", "level", 17), ("Experience Needed", "experience", 24), ("Degree Needed", "degree", 15), ("Why This Level", "level_reason", 34),
     ("Salary Range", "pay", 25), ("Date Posted", "date_posted", 13), ("Date Collected", "date_collected", 14),
     ("Source", "source", 12), ("Apply Link", "link", 11), ("Applied", "application", 9),
 ]
@@ -33,7 +33,9 @@ def to_csv(jobs: list[dict]) -> bytes:
 
 
 def _value(job: dict, key: str):
-    return ("Y" if job.get(key) else "N") if key == "application" else job.get(key)
+    if key == "application":
+        return "Y" if job.get(key) else "N"
+    return job.get(key) or "Not stated" if key == "degree" else job.get(key)
 
 
 def _csv_safe(v):

@@ -128,3 +128,12 @@ def test_bad_flags_are_refused(app):
     [job] = add(store, "s1", make_job())
     assert client.post(f"/api/searches/s1/jobs/{job}/flag", json={"reason": "other"}).status_code == 422
     assert client.post("/api/searches/s1/jobs/nope/flag", json={"reason": "not_interested"}).status_code == 404
+
+
+def test_degree_is_read_even_for_searches_saved_before(app):
+    client, store = app
+    add(store, "s1", make_job(description="Requirements:\n* Master's degree"), make_job("Nurse", "Mercy", description="Kind people wanted"))
+    jobs = client.get("/api/searches/s1").json()["jobs"]
+    assert [(j["degree"], j["degree_quote"]) for j in jobs] == [("Master's", "Master's degree"), ("", "")]
+    rows = list(csv.DictReader(io.StringIO(client.post("/api/searches/s1/export", json={"format": "csv"}).content.decode("utf-8-sig"))))
+    assert [r["Degree Needed"] for r in rows] == ["Master's", "Not stated"]

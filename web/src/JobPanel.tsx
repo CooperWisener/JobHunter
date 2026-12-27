@@ -33,7 +33,7 @@ export function JobPanel({ job: j, position, kit, track, applying, onApplying, o
   }
 
   const facts: [string, string][] = [
-    ["Experience needed", j.experience], ["Yearly pay", j.pay || "Not listed"], ["Why this level", j.level_reason],
+    ["Experience needed", j.experience], ["Degree needed", j.degree ? `${j.degree}: "${j.degree_quote}"` : "Not clearly stated"], ["Yearly pay", j.pay || "Not listed"], ["Why this level", j.level_reason],
     ["Posted", j.date_posted ? `${j.date_posted} (${postedText(j.date_posted).toLowerCase()})` : "Not listed"],
     ["Collected", j.date_collected ?? ""], ["Found on", j.source], ["Title match", `${j.match}% for ${j.searched_title}`],
   ];

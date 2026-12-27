@@ -78,6 +78,12 @@ export function filterJobs(jobs: Job[], text: string, level: string, title = "")
   });
 }
 
+/** Whether a job clearly requires more than a bachelor's degree. */
+export const needsGraduateDegree = (j: Job) => j.degree === "Master's" || j.degree === "Doctorate";
+/** Someone who has a graduate degree, or is working on one, shouldn't have those jobs hidden. */
+export const hasGraduateDegree = (p: Profile) =>
+  p.education.some((e) => /\b(master|m\.?s\.?c?|m\.?a|mba|meng|m\.?ed|ph\.?d|doctor|j\.?d|m\.?d)\b/i.test(e.degree.replace(/masters|master's/i, "master").replace(/doctorate|doctoral/i, "doctor")));
+
 export const FLAGS: Record<FlagReason, string> = { not_interested: "Not interested", not_qualified: "Not qualified" };
 
 export function postedText(iso: string | null, today = new Date()): string {

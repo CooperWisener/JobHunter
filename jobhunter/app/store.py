@@ -12,6 +12,7 @@ from datetime import date, datetime
 from pathlib import Path
 
 from jobhunter.dedupe import opening_key
+from jobhunter.degrees import degree_needed
 
 KEEP_SEARCHES = 20
 MAX_RESUMES = 5
@@ -75,8 +76,12 @@ class Store:
     def search(self, search_id: str) -> dict | None:
         with closing(self._open()) as db:
             r = db.execute("SELECT * FROM searches WHERE id = ?", (search_id,)).fetchone()
-        return r and {"id": r["id"], "request": json.loads(r["request"]), "finished_at": r["finished_at"],
-                      **json.loads(r["summary"]), "jobs": self._mark(json.loads(r["jobs"]))}
+        if not r:
+            return None
+        # The degree is read from the description each time, so searches from before this was added have it too.
+        jobs = [j | dict(zip(("degree", "degree_quote"), degree_needed(j["description"]))) for j in json.loads(r["jobs"])]
+        return {"id": r["id"], "request": json.loads(r["request"]), "finished_at": r["finished_at"],
+                **json.loads(r["summary"]), "jobs": self._mark(jobs)}
 
     # ---------- jobs applied to ----------
 

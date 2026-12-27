@@ -28,6 +28,8 @@ export interface Job {
   level: string;
   level_reason: string;
   experience: string;
+  degree: "" | "Bachelor's" | "Master's" | "Doctorate"; // the least that's clearly required
+  degree_quote: string;
   pay: string;
   pay_sort: number | null;
   date_posted: string | null;

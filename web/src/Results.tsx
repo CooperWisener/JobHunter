@@ -3,7 +3,7 @@ import { api } from "./api";
 import { DownloadIcon, FlagIcon, PrevIcon } from "./icons";
 import { JobPanel } from "./JobPanel";
 import { LevelTag } from "./LevelTag";
-import { filterJobs, FLAGS, listText, placesText, postedText, siteName, sortJobs, startsDescending, type Sort, type SortKey } from "./logic";
+import { filterJobs, FLAGS, hasGraduateDegree, needsGraduateDegree, listText, placesText, postedText, siteName, sortJobs, startsDescending, type Sort, type SortKey } from "./logic";
 import type { Finished, FlagReason, Job, Kit, Tracking } from "./types";
 
 const COLUMNS: [SortKey, string][] = [
@@ -23,6 +23,8 @@ export function Results({ search, active, kit, track }: Props) {
   const [title, setTitle] = useState("");
   const [openId, setOpenId] = useState<string | null>(null);
   const [hideApplied, setHideApplied] = useState(false);
+  const [degreeChoice, setDegreeChoice] = useState(() => localStorage.getItem("hide-graduate")); // "yes", "no", or not chosen yet
+  const hideDegree = degreeChoice ? degreeChoice === "yes" : !(kit && hasGraduateDegree(kit.profile));
   const [applyingTo, setApplyingTo] = useState<string | null>(null); // kept here so a trip to the Profile page comes back to it
 
   const [viewFlagged, setViewFlagged] = useState(false);
@@ -35,11 +37,12 @@ export function Results({ search, active, kit, track }: Props) {
   const count = search.count - flagged;
   const levels = useMemo(() => [...new Set(pool.map((j) => j.level))].sort(), [pool]);
   const appliedTo = pool.filter((j) => j.application).length;
+  const graduate = pool.filter((j) => needsGraduateDegree(j) && !j.application).length;
   const shown = useMemo(() => {
     // The open job stays in the list, so marking or flagging it doesn't make it vanish.
-    const jobs = search.jobs.filter((j) => j.id === openId || (!!j.flag === viewFlagged && !(hideApplied && j.application)));
+    const jobs = search.jobs.filter((j) => j.id === openId || (!!j.flag === viewFlagged && !(hideApplied && j.application) && !(hideDegree && !viewFlagged && !j.application && needsGraduateDegree(j))));
     return sortJobs(filterJobs(jobs, text, level, title), sort);
-  }, [search, viewFlagged, text, level, title, sort, hideApplied, openId]);
+  }, [search, viewFlagged, text, level, title, sort, hideApplied, hideDegree, openId]);
   const hidden = Object.entries(search.hidden).sort((a, b) => b[1] - a[1]);
   const respelled = search.searched.filter((t) => !search.request.titles.some((x) => x.toLowerCase() === t.toLowerCase()));
   const at = shown.findIndex((j) => j.id === openId);
@@ -68,6 +71,7 @@ export function Results({ search, active, kit, track }: Props) {
     } catch (e) { setUndoError((e as Error).message); }
   }
 
+  function hideGraduate(on: boolean) { localStorage.setItem("hide-graduate", on ? "yes" : "no"); setDegreeChoice(on ? "yes" : "no"); }
   function clearFilters() { setText(""); setLevel(""); setTitle(""); setHideApplied(false); }
   function switchView(on: boolean) {
     setViewFlagged(on); clearFilters(); setUndo(null);
@@ -140,13 +144,14 @@ export function Results({ search, active, kit, track }: Props) {
                 {SORTS.map(([key, name]) => <option key={key} value={key}>{name}</option>)}
               </select></label>
           </div>
+          {graduate > 0 && !viewFlagged && <label className="check hide-applied"><input type="checkbox" checked={hideDegree} onChange={() => hideGraduate(!hideDegree)} />Hide {graduate} that {graduate === 1 ? "requires" : "require"} a master's or doctorate</label>}
           {appliedTo > 0 && <label className="check hide-applied"><input type="checkbox" checked={hideApplied} onChange={() => setHideApplied(!hideApplied)} />Hide {appliedTo} you've applied to</label>}
           <p className="count hint" role="status">{shown.length >= pool.length ? "" : `Showing ${shown.length} of ${pool.length}`}</p>
 
           {shown.length === 0 ? (
             <div className="empty">
               <h2>Nothing matches those filters</h2>
-              <button type="button" className="button" onClick={clearFilters}>Show all {pool.length} jobs</button>
+              <button type="button" className="button" onClick={() => { clearFilters(); if (hideDegree && graduate) hideGraduate(false); }}>Show all {pool.length} jobs</button>
             </div>
           ) : (
             <div className="table-wrap">
@@ -192,7 +197,7 @@ function Row({ job: j, onOpen }: { job: Job; onOpen: () => void }) {
         {j.flag && <span className="tag applied-tag">{FLAGS[j.flag.reason]}</span>}
       </td>
       <td role="cell" className="c-location">{j.location}</td>
-      <td role="cell" className="c-level"><LevelTag level={j.level} />{j.experience !== "Not listed" && <span className="sub">{j.experience}</span>}</td>
+      <td role="cell" className="c-level"><LevelTag level={j.level} />{j.experience !== "Not listed" && <span className="sub">{j.experience}</span>}{needsGraduateDegree(j) && <span className="sub">{j.degree} required</span>}</td>
       <td role="cell" className={j.pay ? "c-pay_sort" : "c-pay_sort quiet"}>{j.pay || "Not listed"}</td>
       <td role="cell" className="c-date_posted">{postedText(j.date_posted)}<span className="sub">{j.source}</span></td>
       <td role="cell" className="c-match"><span className="sr">Match </span>{j.match}%<i aria-hidden="true"><b style={{ width: `${j.match}%` }} /></i></td>

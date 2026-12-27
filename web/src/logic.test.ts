@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { BLANK, addJobs, dateText, durationText, estimateSeconds, filterJobs, jobDates, kitGroups, matchJobs, mergeSaved, newDetails, parseCity, parseDescription, placesText, postedText, sortJobs, tidyProfile } from "./logic";
+import { BLANK, addJobs, dateText, durationText, estimateSeconds, filterJobs, jobDates, kitGroups, matchJobs, hasGraduateDegree, mergeSaved, needsGraduateDegree, newDetails, parseCity, parseDescription, placesText, postedText, sortJobs, tidyProfile } from "./logic";
 import type { Job, Profile, Work } from "./types";
 
 const job = (over: Partial<Job>): Job => ({
   id: "x", match: 90, title: "Data Analyst", searched_title: "Data Analyst", company: "Acme", location: "Chicago, IL", level: "Entry",
-  level_reason: "", experience: "Not listed", pay: "", pay_sort: null, date_posted: null, date_collected: null,
+  level_reason: "", experience: "Not listed", degree: "", degree_quote: "", pay: "", pay_sort: null, date_posted: null, date_collected: null,
   source: "Indeed", description: "", link: "", application: null, flag: null, ...over,
 });
 const ids = (jobs: Job[]) => jobs.map((j) => j.id).join("");
@@ -112,4 +112,11 @@ it("keeps unsaved edits when the extension adds answers", () => {
   expect(mergeSaved({ ...before, pay: "$1" }, before, now)).toEqual({ ...now, pay: "$1" });
   expect(mergeSaved({ ...before, answers: [a("B", "2"), a("D", "4")] }, before, now).answers).toEqual([a("B", "new"), a("D", "4"), a("C", "3")]);
   expect(mergeSaved({ ...before, answers: [a("A", "1"), a("B", "mine")] }, before, now).answers).toEqual([a("A", "1"), a("B", "mine"), a("C", "3")]);
+});
+
+it("knows who has a graduate degree and which jobs need one", () => {
+  const has = (...degrees: string[]) => hasGraduateDegree({ education: degrees.map((degree) => ({ degree })) } as unknown as Profile);
+  for (const d of ["Master of Science", "Master's", "Masters in Data", "M.S.", "MS", "MBA", "Ph.D.", "PhD", "Doctorate", "J.D."]) expect(has("BS", d), d).toBe(true);
+  for (const d of ["", "Bachelor of Science", "B.S.", "BS in Management", "BA", "Associate of Arts", "High school diploma"]) expect(has(d), d).toBe(false);
+  expect(["", "Bachelor's", "Master's", "Doctorate"].map((degree) => needsGraduateDegree(job({ degree: degree as Job["degree"] })))).toEqual([false, false, true, true]);
 });
