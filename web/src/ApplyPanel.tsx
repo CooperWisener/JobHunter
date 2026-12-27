@@ -103,8 +103,8 @@ export function Applied({ job: j, track }: { job: Job; track: Tracking }) {
   return (
     <div className="applied">
       <div className="applied-line">
-        <p role="status"><b>You applied on {dateText(a.applied_on)}</b></p>
-        <button type="button" className="button plain" onClick={() => track.remove(a.id).catch((e: Error) => setError(e.message))}>I didn't apply</button>
+        <p role="status"><b>{a.applied_on ? `You applied on ${dateText(a.applied_on)}` : "You applied to this job"}</b></p>
+        <button type="button" className="button plain" onClick={() => (a.imported ? track.same(j, false) : track.remove(a.id)).catch((e: Error) => setError(e.message))}>{a.imported ? "That was a different job" : "I didn't apply"}</button>
       </div>
       <NotesBox key={a.id} value={a.notes} onSave={(notes) => track.notes(a.id, notes)} />
       {error && <p className="error" role="alert">{error}</p>}

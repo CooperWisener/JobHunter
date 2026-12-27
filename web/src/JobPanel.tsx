@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Applied, ApplyPanel } from "./ApplyPanel";
-import { CheckIcon, CloseIcon, FlagIcon, LinkIcon, NextIcon, PrevIcon } from "./icons";
+import { CautionIcon, CheckIcon, CloseIcon, FlagIcon, LinkIcon, NextIcon, PrevIcon } from "./icons";
 import { dateText, FLAGS, parseDescription, postedText } from "./logic";
 import { LevelTag } from "./LevelTag";
 import type { FlagReason, Job, Kit, Tracking } from "./types";
@@ -63,6 +63,16 @@ export function JobPanel({ job: j, position, kit, track, applying, onApplying, o
               <span><FlagIcon />Not a fit?</span>
               {/* The next job slides into place, so the second half of a double click mustn't flag that one too. */}
               {(Object.keys(FLAGS) as FlagReason[]).map((r) => <button type="button" className="button" key={r} disabled={marking} onClick={(e) => { if (e.detail < 2) void record(() => onFlag(r)); }}>{FLAGS[r]}</button>)}
+            </div>
+          )}
+          {j.maybe && (
+            <div className="maybe" role="group" aria-label="You may have already applied">
+              <p><CautionIcon /><b>You may have already applied to this job</b></p>
+              <p>Your list has {j.maybe.title || "a job"} at {j.maybe.company}{j.maybe.location && `, ${j.maybe.location}`}{j.maybe.applied_on && `, applied ${dateText(j.maybe.applied_on)}`}. Is it the same one?</p>
+              <div className="buttons">
+                <button type="button" className="button" disabled={marking} onClick={() => record(() => track.same(j, true))}>Yes, I applied</button>
+                <button type="button" className="button" disabled={marking} onClick={() => record(() => track.same(j, false))}>No, it's different</button>
+              </div>
             </div>
           )}
           {j.flag && (

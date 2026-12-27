@@ -64,6 +64,19 @@ This copy and the downloaded app keep separate details. To move yours to the dow
 2. Open a job and choose **Apply**. The listing opens in your browser, and your answers appear in the app with a Copy button beside each one. The [browser extension](#the-browser-extension) can fill in many forms for you.
 3. When you've sent the application, choose **Yes, mark as applied**. If you applied some other way, open the job and choose **Mark as applied** instead. The job is added to **Applications** with the date and your notes, and shows Applied = Y in downloads.
 
+### Bringing in jobs you've already applied to
+
+If you keep track of applications in a spreadsheet, open **Applications** and choose **Import from a file**. It takes CSV and Excel (`.xlsx`) files up to 10 MB and 5,000 rows.
+
+1. JobHunter works out which column is which from its name and what's in it, so the layout doesn't matter. Change any it got wrong.
+2. Check the list. Jobs your file says you haven't applied to yet start unticked. Other columns, such as salary or status, are kept in the notes. Columns that look like passwords or personal questions are left out.
+3. Choose **Import**. Jobs already in your list aren't added twice, and **Undo import** takes them back out.
+
+Imported jobs are matched to the listings in your saved results and later searches:
+
+- **Applied:** the link is the same, or the title, company and location are.
+- **A yellow caution sign, "May have applied":** it looks like a job on your list, but something is missing or worded differently. Open the job to say whether it's the same one. Downloads show Applied = Maybe.
+
 ### The browser extension
 
 The JobHunter extension fills in application forms from your profile, in Chrome, Edge and Firefox. It's optional.
@@ -157,6 +170,7 @@ To build the app for the computer you're on:
 | `jobhunter/desktop.py` | Shows the window, and starts and stops the server |
 | `installer/` | Builds the downloads |
 | `jobhunter/app/` | The app's server, downloads, profile and applications |
+| `jobhunter/app/importer.py`, `jobhunter/app/applied.py` | Read a file of applications, and match them to listings |
 | `jobhunter/search.py` | Runs a search from start to finish |
 | `jobhunter/matching.py` | Scores how close a job title is to the one you searched for |
 | `jobhunter/sources/` | Searches the job sites |

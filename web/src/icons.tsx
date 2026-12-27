@@ -23,4 +23,11 @@ export const UploadIcon = icon(<path d="M12 15V3M7 8l5-5 5 5M4 20h16" />);
 export const CopyIcon = icon(<><rect x="9" y="9" width="11" height="11" rx="2" /><path d="M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1" /></>);
 export const CheckIcon = icon(<path d="m5 12.5 4.5 4.5L19 7.5" />);
 export const FlagIcon = icon(<path d="M5 21V4m0 1c4-3 9 3 14 0v9c-5 3-10-3-14 0" />);
+/** Always yellow with a dark mark, so it reads as a warning in light and dark mode. */
+export const CautionIcon = () => (
+  <svg className="icon" viewBox="0 0 24 24" aria-hidden="true">
+    <path d="M12 3.5 22 20.5H2z" fill="#facc15" stroke="#a16207" strokeWidth="1.5" strokeLinejoin="round" />
+    <path d="M12 9.5v5M12 17.4v.1" stroke="#422006" strokeWidth="2.2" strokeLinecap="round" />
+  </svg>
+);
 export const ListIcon = icon(<path d="m3.5 6 1.5 1.5L8 4.5M3.5 13 5 14.5l3-3M12 6h9M12 13h9M12 20h9M4 20h3" />);

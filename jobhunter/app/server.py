@@ -4,19 +4,21 @@ from __future__ import annotations
 import json
 import logging
 import re
+from datetime import date
 from functools import lru_cache
 from pathlib import Path
-from typing import TYPE_CHECKING, Literal
+from typing import TYPE_CHECKING, Annotated, Literal
 
 from fastapi import FastAPI, HTTPException, Request, Response
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel, Field, ValidationError
+from pydantic import BaseModel, Field, ValidationError, model_validator
 from starlette.concurrency import run_in_threadpool
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from jobhunter.app.export import filename, to_csv, to_xlsx
+from jobhunter.app.importer import MAX_BYTES, MAX_ROWS, BadFile, read_jobs
 from jobhunter.app.profile import MAX_RESUME_BYTES, BadResume, Notes, Profile, Remembered, remember, resume_type, suggest
 from jobhunter.app.searches import Busy, SearchManager
 from jobhunter.app.store import MAX_RESUMES, Store
@@ -42,6 +44,29 @@ XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 
 class Flag(BaseModel):
     reason: Literal["not_interested", "not_qualified"]
+
+
+class Imported(Notes):
+    """One job from a file, as shown in the preview."""
+    title: str = Field("", max_length=300)
+    company: str = Field("", max_length=200)
+    location: str = Field("", max_length=200)
+    link: str = Field("", max_length=2000, pattern=r"^(https?://\S+)?$")
+    source: str = Field("", max_length=80)
+    applied_on: str = Field("", pattern=r"^(\d{4}-\d{2}-\d{2})?$")
+
+    @model_validator(mode="after")
+    def _enough(self):
+        if self.applied_on:
+            date.fromisoformat(self.applied_on)
+        if not (self.title or self.company):
+            raise ValueError("Each job needs a title or a company.")
+        return self
+
+
+class SameJob(BaseModel):
+    application_id: str
+    same: bool
 
 
 class Applying(BaseModel):
@@ -205,6 +230,35 @@ def create_app(db_path: str | Path = ROOT / "data/app.db", search=search_once, v
         now, app.state.applying = app.state.applying, None
         store.add_application((now or _missing())["job"])
 
+    @app.post("/api/applications/read")
+    async def read_file(request: Request, columns: str = "{}") -> dict:
+        """What's in a CSV or Excel file of applications. Nothing is saved until the person has looked it over."""
+        data = await body_up_to(request, MAX_BYTES, "Files can be up to 10 MB.")
+        try:
+            chosen = json.loads(columns)
+            if not isinstance(chosen, dict) or not all(i is None or type(i) is int for i in chosen.values()):
+                raise ValueError
+        except ValueError:
+            raise HTTPException(422, "Those columns couldn't be read.") from None
+        try:
+            return await run_in_threadpool(read_jobs, data, chosen)
+        except BadFile as e:
+            raise HTTPException(422, str(e)) from None
+
+    @app.post("/api/applications/import", status_code=201)
+    def import_jobs(jobs: Annotated[list[Imported], Field(max_length=MAX_ROWS)]) -> dict:
+        return store.import_applications([j.model_dump() for j in jobs]) | {"applications": store.applications()}
+
+    @app.delete("/api/applications/imports/{batch}")
+    def undo_import(batch: str) -> list[dict]:
+        store.undo_import(batch)
+        return store.applications()
+
+    @app.post("/api/searches/{search_id}/jobs/{job_id}/same", status_code=204)
+    def same_job(search_id: str, job_id: str, req: SameJob) -> None:
+        if not store.answer_same(find_job(search_id, job_id), req.application_id, req.same):
+            raise HTTPException(404, "That job is no longer in your applications.")
+
     @app.put("/api/applications/{application_id}")
     def set_notes(application_id: str, req: Notes) -> list[dict]:
         if not store.set_notes(application_id, req.notes):
@@ -303,6 +357,15 @@ def create_app(db_path: str | Path = ROOT / "data/app.db", search=search_once, v
     if STATIC.is_dir():
         app.mount("/", StaticFiles(directory=STATIC, html=True))
     return app
+
+
+async def body_up_to(request: Request, limit: int, too_big: str) -> bytes:
+    data = bytearray()
+    async for chunk in request.stream():
+        data += chunk
+        if len(data) > limit:
+            raise HTTPException(422, too_big)
+    return bytes(data)
 
 
 def _missing():

@@ -311,6 +311,37 @@ body:has(dialog[open]) { overflow: hidden; }
 .applications .lead { margin-bottom: 1.5rem; }
 .applications ul { display: grid; gap: 1rem; list-style: none; }
 .applications h2 a { display: inline-flex; align-items: center; gap: .5rem; }
+.applications-head { display: flex; flex-wrap: wrap; align-items: start; justify-content: space-between; gap: 0 2rem; }
+.applications-head > .button { margin-bottom: 1.5rem; }
+.empty .buttons, .savebar .buttons, .maybe .buttons { display: flex; flex-wrap: wrap; gap: .75rem; }
+.empty .buttons { margin-top: .5rem; }
+.maybe-tag { display: flex; align-items: center; gap: .375rem; width: fit-content; margin-top: .375rem; font-size: .9375rem; font-weight: 600; }
+.maybe { display: grid; gap: .5rem; margin: 0 0 1.25rem; padding: 1rem 1.25rem; border: 1px solid #ca8a04; border-radius: 12px; }
+.maybe p:first-child { display: flex; align-items: center; gap: .5rem; }
+
+/* Importing applications */
+.import { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.25rem; }
+.import h1 { overflow-wrap: anywhere; }
+.import .lead { margin-top: -.75rem; }
+.import .note { margin: 0; }
+.import .savebar { flex-wrap: wrap; gap: .5rem 1rem; }
+.import-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(15rem, 100%), 1fr)); gap: 1rem 1.5rem; margin-top: 1rem; }
+.import-fields select { width: 100%; text-overflow: ellipsis; }
+.import-table { overflow-x: auto; }
+.import-table th { padding: .7rem 1rem; font-weight: 600; color: var(--muted); }
+.import-table td { overflow-wrap: anywhere; }
+.import-table input { width: 1.125rem; height: 1.125rem; margin: .15rem 0 0; accent-color: var(--primary); }
+.import-notes { max-width: 20rem; font-size: .9375rem; white-space: pre-line; color: var(--muted); }
+@media (max-width: 720px) {
+  .import-table table, .import-table tbody { display: block; }
+  .import-table th:not(:first-child) { display: none; }
+  .import-table tbody tr { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: .15rem 1rem; padding: 1rem; }
+  .import-table tbody tr + tr { border-top: 1px solid var(--line); }
+  .import-table tbody tr + tr td { border-top: 0; }
+  .import-table td { grid-column: 2; padding: 0; }
+  .import-table td:first-child { grid-column: 1; }
+  .import-notes { max-width: none; }
+}
 
 /* Profile */
 .profile { display: grid; gap: 1.25rem; }

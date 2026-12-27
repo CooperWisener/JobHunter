@@ -118,7 +118,7 @@ def test_excel_reopens_with_links_dates_and_no_formulas():
     assert first["Job Title"].data_type == "s" and first["Job Title"].value.startswith("=HYPERLINK")
     assert first["Date Collected"].value.date() == date(2026, 12, 26)
     assert first["Apply Link"].hyperlink.target.startswith("https://") and first["Salary Range"].value == "$62,400"
-    assert ws.freeze_panes == "A2" and ws.data_validations.dataValidation[0].formula1 == '"Y,N"'
+    assert ws.freeze_panes == "A2" and ws.data_validations.dataValidation[0].formula1 == '"Y,N,Maybe"'
     assert ws.cell(3, 2).value == "Analyst  Zoë"
     assert ws.cell(3, HEADERS.index("Apply Link") + 1).value is None
     load_workbook(io.BytesIO(to_xlsx([])))
