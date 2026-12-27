@@ -36,19 +36,21 @@ def main(app: str, version: str) -> None:
             assert requests.get(f"{url}/assets/{script}", timeout=10).ok
             assert "Chicago, IL" in requests.get(f"{url}/api/cities?q=chicago", timeout=10).json()
 
-            resume = Document()
-            resume.add_paragraph("Sam Rivera\nsam.rivera@example.com\n(312) 555-0142")
-            file = io.BytesIO()
-            resume.save(file)
-            added = requests.post(f"{url}/api/resumes?name=resume.docx", data=file.getvalue(), timeout=30).json()
-            assert added["readable"] and "sam.rivera@example.com" in str(added["suggested"]), added
+            for in_header in (False, True):
+                resume = Document()
+                (resume.sections[0].header if in_header else resume).add_paragraph("Sam Rivera\nsam.rivera@example.com")
+                file = io.BytesIO()
+                resume.save(file)
+                added = requests.post(f"{url}/api/resumes?name=resume.docx", data=file.getvalue(), timeout=30).json()
+                found = {"readable": added["readable"], "suggested": added["suggested"], "in_header": in_header}
+                assert added["readable"] and "sam.rivera@example.com" in str(added["suggested"]), found
 
             print(f"opened again in {run('--no-browser'):.1f}s")
             assert Path(tmp, "port").read_text() == port, "Opening it twice started a second copy"
             print(f"quit in {run('--quit'):.1f}s")
             assert not Path(tmp, "port").exists()
             run("--no-browser")
-            assert len(requests.get(f"{url}/api/profile", timeout=10).json()["resumes"]) == 1, "The resume wasn't kept"
+            assert len(requests.get(f"{url}/api/profile", timeout=10).json()["resumes"]) == 2, "The resumes weren't kept"
         finally:
             subprocess.run([app, "--quit"], env=env, timeout=60)
             for log in sorted(Path(tmp, "logs").glob("*.log")):

@@ -199,3 +199,21 @@ def test_word_lists_count_as_bullets():
     doc.save(out)
     job = suggest(out.getvalue(), "docx")[0]["work"][0]
     assert (job["title"], job["employer"], job["current"], job["description"]) == ("Data Analyst", "Acme Corp", True, "- Built reports")
+
+
+@pytest.mark.parametrize("in_header", [False, True])
+def test_word_resume_never_needs_the_librarys_header_template(monkeypatch, in_header):
+    # The downloaded Mac app can't open that template, so a resume without a header couldn't be read.
+    from docx import Document
+    from docx.parts.hdrftr import HeaderPart
+
+    doc, file = Document(), io.BytesIO()
+    (doc.sections[0].header if in_header else doc).add_paragraph("Sam Rivera\nsam.rivera@example.com")
+    doc.save(file)
+
+    def missing(*_):
+        raise FileNotFoundError("default-header.xml")
+
+    monkeypatch.setattr(HeaderPart, "_default_header_xml", missing)
+    text, _ = read_resume(file.getvalue(), "docx")
+    assert "sam.rivera@example.com" in text

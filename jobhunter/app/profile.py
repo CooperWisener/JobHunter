@@ -188,7 +188,9 @@ def _read_pdf(data: bytes) -> tuple[str, list[str]]:
 
 def _read_docx(data: bytes) -> tuple[str, list[str]]:
     doc = Document(io.BytesIO(data))
-    lines = [p.text for s in doc.sections for p in s.header.paragraphs]
+    # Only headers the file really has. Asking for a missing one makes python-docx add it from a template
+    # file, which it can't find in the downloaded Mac app.
+    lines = [p.text for s in doc.sections if not s.header.is_linked_to_previous for p in s.header.paragraphs]
     for block in doc.iter_inner_content():
         if hasattr(block, "rows"):
             lines += [cell.text for row in block.rows for cell in row.cells]

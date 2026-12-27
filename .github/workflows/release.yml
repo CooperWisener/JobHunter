@@ -115,7 +115,12 @@ jobs:
           mkdir dmg
           cp -R dist/JobHunter.app dmg/
           ln -s /Applications dmg/Applications
-          hdiutil create -volname JobHunter -srcfolder dmg -format UDZO -ov "dist/${{ matrix.file }}"
+          # GitHub's Macs are sometimes still scanning the new files, which fails with "Resource busy".
+          for try in 1 2 3 4 5 6; do
+            hdiutil create -volname JobHunter -srcfolder dmg -format UDZO -ov "dist/${{ matrix.file }}" && break
+            [ $try -lt 6 ] || exit 1
+            sleep 10
+          done
       - name: Try the Mac disk image
         if: runner.os == 'macOS'
         run: |
