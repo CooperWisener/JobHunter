@@ -27,4 +27,4 @@ exe = EXE(PYZ(a.pure), a.scripts, exclude_binaries=True, name="JobHunter", icon=
 files = COLLECT(exe, a.binaries, a.datas, name="JobHunter", upx=False)
 if sys.platform == "darwin":
     BUNDLE(files, name="JobHunter.app", icon=ICON, bundle_identifier="io.github.cooperwisener.jobhunter", version=VERSION,
-           info_plist={"LSUIElement": True})     # it has no window, so it shouldn't sit in the Dock
+           info_plist={"NSAppTransportSecurity": {"NSAllowsLocalNetworking": True}})     # the window shows a page from this computer

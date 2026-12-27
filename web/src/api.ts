@@ -29,6 +29,10 @@ const json = async <T,>(path: string, method?: string, body?: unknown): Promise<
 export const api = {
   about: () => json<About>("/about"),
   quit: () => send("/quit", "POST"),
+  /** What closing the window now would lose, or nothing. */
+  beforeClosing: (warning: string) => send("/window", "PUT", { warning }),
+  /** The job on the apply screen, so the browser extension can offer to mark it as applied. */
+  applying: (search: string, job: string | null) => send("/applying", "PUT", job && { search_id: search, job_id: job }),
   cities: (q: string) => json<string[]>(`/cities?q=${encodeURIComponent(q)}`),
   recent: () => json<{ running: string | null; recent: Summary[] }>("/searches"),
   start: (form: SearchForm) => json<{ id: string }>("/searches", "POST", form),

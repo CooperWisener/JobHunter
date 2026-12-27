@@ -1,6 +1,6 @@
 # JobHunter
 
-JobHunter is a job search app that runs on your own computer and opens in your browser. Search several job sites at once for any job title. It shows the jobs that match, works out how senior each one is, removes duplicates, and lets you download the list as an Excel or CSV file.
+JobHunter is a job search app for Windows and Mac that runs on your own computer. Search several job sites at once for any job title. It shows the jobs that match, works out how senior each one is, removes duplicates, and lets you download the list as an Excel or CSV file.
 
 It reads public listings without logging in to any job site. It helps you apply by keeping your answers ready to copy, and an optional browser extension can fill in many forms. It never submits an application. You always do that yourself.
 
@@ -22,9 +22,9 @@ The app isn't signed, because that takes a paid certificate, so your computer wi
 - **Windows:** at "Windows protected your PC", click **More info**, then **Run anyway**.
 - **Mac:** open the disk image and drag JobHunter to Applications. Open it once and close the warning. Then go to **System Settings > Privacy & Security**, scroll down, click **Open Anyway** next to JobHunter, and confirm.
 
-Open JobHunter like any other app. It has no window of its own: it opens a page in your browser and keeps running after you close the tab. To stop it, click **Quit** at the top of the page.
+Open JobHunter like any other app. It has its own window, and closing the window stops it. Job listings open in your browser. On an older Windows 10 computer without [Microsoft Edge WebView2](https://developer.microsoft.com/microsoft-edge/webview2/), JobHunter opens in your browser instead, with a **Quit** button at the top.
 
-**To update,** download the newest version and install it over the old one. On a Mac, quit JobHunter first. JobHunter doesn't check for updates. The start page shows which version you have. Your profile, applications and searches are kept, even if you remove the app.
+**To update,** download the newest version and install it over the old one. On a Mac, close JobHunter first. If you use the browser extension, update that too. JobHunter doesn't check for updates. The start page shows which version you have. Your profile, applications and searches are kept, even if you remove the app.
 
 ## Run it from the source code
 
@@ -45,9 +45,9 @@ Then start it:
 .\.venv\Scripts\python.exe app.py
 ```
 
-It opens in your browser at http://127.0.0.1:8765. Keep the PowerShell window open while you use it, and press Ctrl+C to stop.
+JobHunter opens in its own window. Close it to stop. On Linux it opens in your browser unless [pywebview's extra packages](https://pywebview.flowrl.com/guide/installation.html) are installed.
 
-This copy and the downloaded app keep separate details. To move yours to the downloaded app, quit both and copy the `data` folder into the downloaded app's folder ([where it is](#your-personal-details)).
+This copy and the downloaded app keep separate details. To move yours to the downloaded app, close both and copy the `data` folder into the downloaded app's folder ([where it is](#your-personal-details)).
 
 ## Using the app
 
@@ -61,7 +61,7 @@ This copy and the downloaded app keep separate details. To move yours to the dow
 ### Applying to jobs
 
 1. Open **Profile** and fill in what applications usually ask for: contact details, work history, education and common answers. You can add up to 5 resumes. JobHunter looks for your name, email, phone, links and jobs in a resume, including which job is current, and you choose what to keep. Check the jobs carefully, because resumes are laid out in many ways. For a resume you've already added, choose **Find my details**.
-2. Open a job and choose **Apply**. The listing opens in a new tab, and your answers appear in the app with a Copy button beside each one. The [browser extension](#the-browser-extension) can fill in many forms for you.
+2. Open a job and choose **Apply**. The listing opens in your browser, and your answers appear in the app with a Copy button beside each one. The [browser extension](#the-browser-extension) can fill in many forms for you.
 3. When you've sent the application, choose **Yes, mark as applied**. If you applied some other way, open the job and choose **Mark as applied** instead. The job is added to **Applications** with the date and your notes, and shows Applied = Y in downloads.
 
 ### The browser extension
@@ -77,8 +77,8 @@ Download [JobHunter-Extension.zip](https://github.com/CooperWisener/JobHunter/re
 
 **Use it**
 
-1. Open JobHunter in a tab, click the extension, then **Copy my profile**. You do this once. Later changes are picked up whenever JobHunter is open. If it's closed, the extension holds remembered answers until next time.
-2. On an application page, click the extension, then **Fill this page**. To try it safely first, start JobHunter and open http://127.0.0.1:8765/practice.html.
+1. Open JobHunter, click the extension in your browser, then **Copy my profile**. You do this once. Later changes are picked up whenever JobHunter is open. If it's closed, the extension holds remembered answers until next time.
+2. On an application page, click the extension, then **Fill this page**. To try it safely first, open JobHunter, then open http://127.0.0.1:8765/practice.html in your browser.
 3. A small checkbox appears beside each field. It's ticked while the field is full, whether the extension or you filled it, and empty while it isn't. The extension also lists what it filled in and what needs you.
 4. Answer the rest by hand. To have an answer filled in next time, click the extension, then **Remember my answers**, before you submit. Choose which ones to save. They're added to your profile under **Your own answers**, where you can edit or remove them.
 5. Check everything and submit it yourself. If the job is still open in JobHunter, the extension also offers **Mark as applied**.
@@ -92,6 +92,7 @@ Download [JobHunter-Extension.zip](https://github.com/CooperWisener/JobHunter/re
 - When a question is worded in a way that could make a saved answer untrue, it leaves the box for you.
 - **Remember my answers** saves nothing until you choose. Answers that may only fit one job, or that differ from your profile, start unticked. It never offers checkboxes, agreements, personal questions or anything that looks like a Social Security number. A remembered answer is used only when a form asks the question in the same words.
 - **Some sites receive your resume as soon as it's attached, before you submit.** Choose **Don't attach a resume** if you're only looking.
+- It gets your details straight from JobHunter on your own computer. Websites can't ask JobHunter for them.
 - It keeps its own unencrypted copy of your profile and resumes in your browser. **Remove my details from this extension** deletes it, along with any remembered answers JobHunter hasn't picked up yet.
 
 ### Your personal details
@@ -135,7 +136,7 @@ Each time the app starts, it writes a log to the `logs` folder, beside `data`, w
 
 The tests don't use the internet. The extension's tests need [Node.js](https://nodejs.org): `node --test tests/extension/match.test.mjs`.
 
-To change the page itself, you also need [Node.js](https://nodejs.org). Run `npm install`, `npm test` and `npm run build` in the `web` folder. The built page is included, so you don't need Node just to use the app.
+To change the page itself, you also need [Node.js](https://nodejs.org). Run `npm install`, `npm test` and `npm run build` in the `web` folder. `python app.py --no-window` runs only the server, which `npm run dev` needs. The built page is included, so you don't need Node just to use the app.
 
 ## Releases
 
@@ -152,8 +153,8 @@ To build the app for the computer you're on:
 
 | File | Job |
 |---|---|
-| `app.py` | Starts the app from the source code |
-| `jobhunter/installed.py` | Starts and stops the downloaded app |
+| `app.py` | Opens the app from the source code |
+| `jobhunter/desktop.py` | Shows the window, and starts and stops the server |
 | `installer/` | Builds the downloads |
 | `jobhunter/app/` | The app's server, downloads, profile and applications |
 | `jobhunter/search.py` | Runs a search from start to finish |

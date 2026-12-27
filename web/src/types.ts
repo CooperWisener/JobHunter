@@ -89,10 +89,8 @@ export interface Profile {
 
 export interface Resume { id: string; name: string; size: number; added_at: string; is_default: boolean; path: string }
 
+export interface About { version: string; can_quit: boolean }
 /** Everything needed to apply: the person's details and their resumes. */
-export interface About { version: string; installed: boolean }
-/** installed: the downloaded app, which has no window of its own to close. */
-export interface About { version: string; installed: boolean }
 export interface Kit { profile: Profile; resumes: Resume[] }
 
 export interface Application {
@@ -101,6 +99,9 @@ export interface Application {
 
 /** Ways to record what you decided about a job. Each keeps the results on screen up to date. */
 export interface Tracking {
+  /** Show applications changed somewhere else, such as by the browser extension. */
+  reload: (next: Application[]) => Promise<void>;
+  applying: (job: Job | null) => void;
   applied: (job: Job) => Promise<void>;
   notes: (applicationId: string, notes: string) => Promise<void>;
   remove: (applicationId: string) => Promise<void>;

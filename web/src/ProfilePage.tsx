@@ -9,17 +9,19 @@ import type { Kit, Profile, Resume, School, Work } from "./types";
 const MAX_RESUMES = 5;
 const MAX_BYTES = 10 * 1024 * 1024;
 
-interface Props { kit: Kit; onKit: (kit: Kit) => void }
+interface Props { kit: Kit; onKit: (kit: Kit) => void; onUnsaved: (unsaved: boolean) => void }
 type TextKey = { [K in keyof Profile]: Profile[K] extends string ? K : never }[keyof Profile];
 
-export function ProfilePage({ kit, onKit }: Props) {
+export function ProfilePage({ kit, onKit, onUnsaved }: Props) {
   const [draft, setDraft] = useState(kit.profile);
   const [saving, setSaving] = useState(false);
   const [note, setNote] = useState<{ text: string; bad?: boolean; saved?: boolean }>({ text: "" });
   const [found, setFound] = useState<Partial<Profile> | null>(null);
   const dirty = JSON.stringify(draft) !== JSON.stringify(kit.profile);
 
-  // Closing or reloading the tab would lose what was typed. Moving around inside the app keeps it.
+  useEffect(() => onUnsaved(dirty), [dirty, onUnsaved]);
+
+  // Closing or reloading the page would lose what was typed. Moving around inside the app keeps it.
   useEffect(() => {
     if (!dirty) return;
     const warn = (e: BeforeUnloadEvent) => e.preventDefault();
@@ -89,7 +91,7 @@ export function ProfilePage({ kit, onKit }: Props) {
         <h1 tabIndex={-1}>Your profile</h1>
         <p className="lead">Fill this in once, then use it in any application. Leave out anything you'd rather type yourself.</p>
         <p className="note">This is kept only on this computer, in JobHunter's data folder, and it isn't encrypted. JobHunter never sends it anywhere.</p>
-        <p className="hint">The <a href={EXTENSION_HELP} target="_blank" rel="noopener noreferrer">JobHunter browser extension<span className="sr"> (opens a new tab)</span></a> can fill in applications from this profile. <a href="/practice.html" target="_blank">Try it on a practice form<span className="sr"> (opens a new tab)</span></a>.</p>
+        <p className="hint">The <a href={EXTENSION_HELP} target="_blank" rel="noopener noreferrer">JobHunter browser extension<span className="sr"> (opens in your browser)</span></a> can fill in applications from this profile. <a href="/practice.html" target="_blank">Try it on a practice form<span className="sr"> (opens in your browser)</span></a>.</p>
       </header>
 
       <Resumes resumes={kit.resumes} onKit={onKit} onFound={(s) => { const fresh = newDetails(draft, s); setFound(fresh); return !!fresh; }} />

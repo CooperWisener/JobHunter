@@ -16,14 +16,22 @@ export function ApplyPanel({ job: j, kit, track, onBack }: Props) {
   const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => heading.current?.focus(), [j.id]);
 
+  // Lets the browser extension offer "Mark as applied" for this job.
+  const open = !j.application;
+  useEffect(() => {
+    if (!open) return;
+    track.applying(j);
+    return () => track.applying(null);
+  }, [j.id, open, track]);
+
   return (
     <>
       <div className="panel-body">
         <button type="button" className="button plain back" onClick={onBack}><PrevIcon />Job details</button>
         <h2 id="panel-title" ref={heading} tabIndex={-1}>Apply to {j.title}</h2>
         <p className="panel-company">{[j.company, j.location].filter(Boolean).join(", ")}</p>
-        <p className="note">The listing opened in a new tab. Fill it in with the <a href={EXTENSION_HELP} target="_blank" rel="noopener noreferrer">JobHunter extension<span className="sr"> (setup steps, opens a new tab)</span></a>, or copy your answers from here. Check everything, then submit it yourself.</p>
-        <a className="button" href={j.link} target="_blank" rel="noopener noreferrer">Open the listing again<LinkIcon /><span className="sr">(opens a new tab)</span></a>
+        <p className="note">The listing opened in your browser. Fill it in with the <a href={EXTENSION_HELP} target="_blank" rel="noopener noreferrer">JobHunter extension<span className="sr"> (setup steps, opens in your browser)</span></a>, or copy your answers from here. Check everything, then submit it yourself.</p>
+        <a className="button" href={j.link} target="_blank" rel="noopener noreferrer">Open the listing again<LinkIcon /><span className="sr">(opens in your browser)</span></a>
         <Answers kit={kit} />
       </div>
       <DidYouApply key={j.id} job={j} track={track} onBack={onBack} />
@@ -73,13 +81,12 @@ function DidYouApply({ job: j, track, onBack }: { job: Job; track: Tracking; onB
     try { await work(); } catch (e) { setError((e as Error).message); } finally { setBusy(false); }
   };
   return (
-    // The browser extension looks for these two data attributes to offer "Mark as applied".
-    <div className="did-apply" data-applying={j.application ? undefined : [j.title, j.company].filter(Boolean).join(" at ")}>
+    <div className="did-apply">
       {j.application ? <Applied job={j} track={track} /> : (
         <>
           <h3>Did you apply?</h3>
           <div className="buttons">
-            <button type="button" className="button primary" data-mark-applied disabled={busy} onClick={() => run(() => track.applied(j))}>Yes, mark as applied</button>
+            <button type="button" className="button primary" disabled={busy} onClick={() => run(() => track.applied(j))}>Yes, mark as applied</button>
             <button type="button" className="button" onClick={onBack}>Not yet</button>
           </div>
         </>

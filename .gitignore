@@ -12,6 +12,7 @@
 /data/
 /logs/
 /output/
+/running.lock
 node_modules/
 *.csv
 

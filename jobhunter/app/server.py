@@ -1,17 +1,18 @@
-"""The web app's server. It only talks to this computer (see app.py)."""
+"""The app's server. It only talks to this computer (see desktop.py)."""
 from __future__ import annotations
 
 import json
-from collections.abc import Callable
+import logging
+import re
 from functools import lru_cache
 from pathlib import Path
-from typing import Literal
+from typing import TYPE_CHECKING, Literal
 
 from fastapi import FastAPI, HTTPException, Request, Response
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel, ValidationError
+from pydantic import BaseModel, Field, ValidationError
 from starlette.concurrency import run_in_threadpool
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
@@ -21,9 +22,15 @@ from jobhunter.app.searches import Busy, SearchManager
 from jobhunter.app.store import MAX_RESUMES, Store
 from jobhunter.search import SearchRequest, search_once
 
+if TYPE_CHECKING:
+    from jobhunter.desktop import Desktop
+
 ROOT = Path(__file__).resolve().parents[2]
 STATIC = Path(__file__).parent / "static"
 LOCAL = ("127.0.0.1", "localhost")
+# All the browser extension may use: your details, to fill in forms, and the job you're applying to.
+FOR_EXTENSION = re.compile(r"GET /api/(about|profile|resumes/\w+|applying)|POST /api/(profile/answers|applying/applied)")
+log = logging.getLogger("jobhunter.server")
 HEADERS = {
     "Content-Security-Policy": "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; "
                                "object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'",
@@ -35,6 +42,15 @@ XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 
 class Flag(BaseModel):
     reason: Literal["not_interested", "not_qualified"]
+
+
+class Applying(BaseModel):
+    search_id: str
+    job_id: str
+
+
+class Closing(BaseModel):
+    warning: str = Field("", max_length=200)      # what closing the window now would lose
 
 
 class ExportRequest(BaseModel):
@@ -56,20 +72,26 @@ def find_cities(q: str, limit: int = 8) -> list[str]:
 
 
 def create_app(db_path: str | Path = ROOT / "data/app.db", search=search_once, version: str = "",
-               quit_app: Callable[[], None] | None = None) -> FastAPI:
-    """quit_app is only given by the downloaded app, which has no window to close."""
+               desktop: Desktop | None = None) -> FastAPI:
+    """desktop is what shows the window, and closes it."""
     app = FastAPI(title="JobHunter", docs_url=None, redoc_url=None, openapi_url=None)
     store = Store(db_path)
     searches = SearchManager(store, search)
     app.state.searches = searches
+    app.state.applying = None       # the job open on the apply screen, so the extension can offer "Mark as applied"
+    app.state.seen = False
 
     @app.middleware("http")
     async def own_page_only(request: Request, call_next):
         # Other websites, and other programs' pages on this computer, share the browser with this app.
-        # Only this app's own page may use the API, because it can return a resume.
+        # Only this app's own page may use the API, because it can return a resume. The browser extension may use
+        # part of it. A website can't pass as the extension: browsers refuse to send this header for it.
         origin, api = request.headers.get("origin"), request.url.path.startswith("/api/")
         elsewhere = request.headers.get("sec-fetch-site") in ("cross-site", "same-site")
-        if (origin is not None and origin != f"http://{request.headers.get('host')}") or (api and elsewhere):
+        extension = ("x-jobhunter-extension" in request.headers
+                     and (origin or "moz-extension://").startswith(("moz-extension://", "chrome-extension://"))
+                     and FOR_EXTENSION.fullmatch(f"{request.method} {request.url.path}"))
+        if not extension and ((origin is not None and origin != f"http://{request.headers.get('host')}") or (api and elsewhere)):
             response = JSONResponse({"error": "Requests from other websites aren't allowed."}, status_code=403)
         else:
             response = await call_next(request)
@@ -94,14 +116,23 @@ def create_app(db_path: str | Path = ROOT / "data/app.db", search=search_once, v
 
     @app.get("/api/about")
     def about() -> dict:
-        return {"version": version, "installed": quit_app is not None}
+        return {"version": version, "can_quit": desktop is not None}
 
     @app.post("/api/quit")
     def quit_now() -> dict:
-        if quit_app is None:
-            raise HTTPException(409, "Press Ctrl+C in the window where JobHunter is running.")
-        quit_app()
+        (desktop or _missing()).quit()
         return {"stopped": True}
+
+    @app.post("/api/window/show", status_code=204)
+    def show_window() -> None:
+        (desktop or _missing()).bring_forward()
+
+    @app.put("/api/window", status_code=204)
+    def before_closing(req: Closing) -> None:
+        if not app.state.seen:
+            app.state.seen = True
+            log.info("The window is showing the page")
+        (desktop or _missing()).warn_before_closing(req.warning)
 
     @app.get("/api/cities")
     def cities(q: str = "") -> list[str]:
@@ -159,6 +190,20 @@ def create_app(db_path: str | Path = ROOT / "data/app.db", search=search_once, v
     def applied(search_id: str, job_id: str) -> list[dict]:
         store.add_application(find_job(search_id, job_id))
         return store.applications()
+
+    @app.get("/api/applying")
+    def applying() -> dict:
+        return {"name": app.state.applying and app.state.applying["name"]}
+
+    @app.put("/api/applying", status_code=204)
+    def set_applying(req: Applying | None = None) -> None:
+        job = req and find_job(req.search_id, req.job_id)
+        app.state.applying = job and {"job": job, "name": " at ".join(filter(None, (job["title"], job["company"])))}
+
+    @app.post("/api/applying/applied", status_code=204)
+    def applied_from_extension() -> None:
+        now, app.state.applying = app.state.applying, None
+        store.add_application((now or _missing())["job"])
 
     @app.put("/api/applications/{application_id}")
     def set_notes(application_id: str, req: Notes) -> list[dict]:
