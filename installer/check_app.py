@@ -14,22 +14,43 @@ import requests
 from docx import Document
 
 
+def wait_for(what, seconds: float = 90):
+    deadline = time.monotonic() + seconds
+    while not (got := what()):
+        assert time.monotonic() < deadline, "It took too long"
+        time.sleep(0.2)
+    return got
+
+
 def main(app: str, version: str) -> None:
     app = str(Path(app).resolve())
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
         env = os.environ | {"JOBHUNTER_HOME": tmp}
+        port_file, logs = Path(tmp, "data/port"), Path(tmp, "logs")
 
-        def run(*args: str) -> float:
-            started = time.monotonic()
-            subprocess.run([app, *args], env=env, check=True, timeout=120)
-            return time.monotonic() - started
+        def shown() -> int:
+            """How many times the page has appeared in a window. Only the page itself can cause this."""
+            return sum(f.read_text(encoding="utf-8").count("The window is showing the page") for f in logs.glob("*.log"))
+
+        def open_app() -> subprocess.Popen:
+            before, started = shown(), time.monotonic()
+            process = subprocess.Popen([app], env=env)
+            wait_for(lambda: shown() > before or process.poll() is not None)
+            assert process.poll() is None, f"It closed with code {process.returncode}"
+            print(f"window open in {time.monotonic() - started:.1f}s")
+            return process
+
+        def quit_app(process: subprocess.Popen) -> None:
+            subprocess.run([app, "--quit"], env=env, check=True, timeout=60)
+            assert process.wait(10) == 0
+            assert not port_file.exists()
 
         try:
-            print(f"opened in {run('--no-browser'):.1f}s")
-            port = Path(tmp, "port").read_text()
+            first = open_app()
+            port = port_file.read_text()
             url = f"http://127.0.0.1:{port}"
             about = requests.get(f"{url}/api/about", timeout=10).json()
-            assert about == {"version": version, "installed": True}, about
+            assert about == {"version": version, "can_quit": True}, about
             page = requests.get(url, timeout=10).text
             assert "<title>JobHunter" in page, page[:300]
             script = page.split('src="/assets/')[1].split('"')[0]
@@ -45,15 +66,16 @@ def main(app: str, version: str) -> None:
                 found = {"readable": added["readable"], "suggested": added["suggested"], "in_header": in_header}
                 assert added["readable"] and "sam.rivera@example.com" in str(added["suggested"]), found
 
-            print(f"opened again in {run('--no-browser'):.1f}s")
-            assert Path(tmp, "port").read_text() == port, "Opening it twice started a second copy"
-            print(f"quit in {run('--quit'):.1f}s")
-            assert not Path(tmp, "port").exists()
-            run("--no-browser")
+            subprocess.run([app], env=env, check=True, timeout=60)     # hands over to the open window, then ends
+            assert first.poll() is None and port_file.read_text() == port and len(list(logs.glob("*.log"))) == 1, "Opening it twice started a second copy"
+            quit_app(first)
+            again = open_app()
+            url = f"http://127.0.0.1:{port_file.read_text()}"
             assert len(requests.get(f"{url}/api/profile", timeout=10).json()["resumes"]) == 2, "The resumes weren't kept"
+            quit_app(again)
         finally:
             subprocess.run([app, "--quit"], env=env, timeout=60)
-            for log in sorted(Path(tmp, "logs").glob("*.log")):
+            for log in sorted(logs.glob("*.log")):
                 print(f"--- {log.name}\n{log.read_text(encoding='utf-8')}")
     print("The app works.")
 

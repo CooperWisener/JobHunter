@@ -11,6 +11,8 @@ import { ThemeToggle } from "./ThemeToggle";
 import type { About, Application, Finished, Kit, Running, Saved, SearchForm as Form, Summary, Tracking } from "./types";
 
 const NEWEST = "https://github.com/CooperWisener/JobHunter/releases/latest";
+/** True in JobHunter's own window, and false if the page was opened in a browser. */
+const IN_WINDOW = new URLSearchParams(location.search).has("window");
 const isFinished = (s: Finished | Running): s is Finished => s.status === "done" || s.status === "cancelled";
 const idFromUrl = () => /^#\/search\/(\w+)$/.exec(location.hash)?.[1] ?? null;
 type Page = "search" | "profile" | "applications";
@@ -31,6 +33,7 @@ export function App() {
   const [kitError, setKitError] = useState("");
   const [about, setAbout] = useState<About | null>(null);
   const [stopped, setStopped] = useState(false);
+  const [unsaved, setUnsaved] = useState(false);
   const latest = useRef(form); // up to date even between renders, e.g. when leaving a box and pressing Search in one click
   const watching = useRef<string | null>(null);
   const focusResults = useRef(false);
@@ -101,6 +104,10 @@ export function App() {
     return () => removeEventListener("popstate", onMove);
   }, [running, results, show]);
 
+  const closing = running ? "A search is still running. Close JobHunter and lose it?"
+    : unsaved ? "Your profile has changes you haven't saved. Close JobHunter and lose them?" : "";
+  useEffect(() => { if (IN_WINDOW) void api.beforeClosing(closing).catch(() => {}); }, [closing]);
+
   const firstPage = useRef(true);
   useEffect(() => {
     if (firstPage.current) { firstPage.current = false; return; }
@@ -164,13 +171,24 @@ export function App() {
     };
     const change = async (work: Promise<Application[]>) => { setApplications(await work); await refresh(); };
     return {
+      reload: (next) => change(Promise.resolve(next)),
       applied: (job) => change(api.applied(resultsId!, job.id)),
       notes: (id, notes) => change(api.setNotes(id, notes)),
       remove: (id) => change(api.removeApplication(id)),
+      applying: (job) => void api.applying(resultsId!, job?.id ?? null).catch(() => {}),
       flag: async (job, reason) => { await api.flag(resultsId!, job.id, reason); await refresh(); },
       unflag: async (id) => { await api.unflag(id); await refresh(); },
     };
   }, [resultsId]);
+
+  // The extension can mark a job as applied while you're in the browser. Pick that up on return.
+  useEffect(() => {
+    const look = () => void api.applications().then((next) => {
+      if (JSON.stringify(next) !== JSON.stringify(applications)) void track.reload(next);
+    }).catch(() => {});
+    addEventListener("focus", look);
+    return () => removeEventListener("focus", look);
+  }, [applications, track]);
 
   function home() {
     setPage("search");
@@ -209,7 +227,7 @@ export function App() {
           {page === "search" && !atHome && <button type="button" className="button plain" popoverTarget="library-menu"><HistoryIcon />Saved and recent</button>}
           <a className="button plain" href="#/applications" aria-current={page === "applications" ? "page" : undefined}><ListIcon />Applications</a>
           <a className="button plain" href="#/profile" aria-current={page === "profile" ? "page" : undefined}><PersonIcon />Profile</a>
-          {about?.installed && <button type="button" className="button plain" onClick={quit}><QuitIcon />Quit</button>}
+          {about?.can_quit && !IN_WINDOW && <button type="button" className="button plain" onClick={quit}><QuitIcon />Quit</button>}
           <ThemeToggle />
         </div>
       </header>
@@ -218,7 +236,7 @@ export function App() {
       <main className="page" hidden={page === "search"}>
         <a className="button plain back" href={running || results ? `#/search/${(running ?? results)!.id}` : "#/"}><PrevIcon />{running || !results ? "Back to search" : "Back to results"}</a>
         {kitError && <p className="error" role="alert">{kitError}</p>}
-        <div data-page="profile" hidden={page !== "profile"}>{kit && <ProfilePage kit={kit} onKit={setKit} />}</div>
+        <div data-page="profile" hidden={page !== "profile"}>{kit && <ProfilePage kit={kit} onKit={setKit} onUnsaved={setUnsaved} />}</div>
         {kit && page === "applications" && <div data-page="applications"><ApplicationsPage applications={applications} track={track} /></div>}
       </main>
       <div className="layout" hidden={page !== "search"}>
@@ -230,7 +248,7 @@ export function App() {
               <h1>Find jobs across Indeed, Glassdoor and LinkedIn</h1>
               <p className="lead">Search several job titles and cities at once, see the experience each job asks for, and download the list.</p>
               {library}
-              {about?.version && <p className="hint version">Version {about.version}. <a href={NEWEST} target="_blank" rel="noopener noreferrer">Get the newest version<span className="sr"> (opens a new tab)</span></a></p>}
+              {about?.version && <p className="hint version">Version {about.version}. <a href={NEWEST} target="_blank" rel="noopener noreferrer">Get the newest version<span className="sr"> (opens in your browser)</span></a></p>}
             </>
           )}
         </main>

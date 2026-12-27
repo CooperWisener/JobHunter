@@ -23,7 +23,7 @@ UninstallDisplayIcon={app}\JobHunter.exe
 WizardStyle=modern
 Compression=lzma2
 SolidCompression=yes
-; JobHunter has no window for Windows to close, so it's asked to quit below.
+; It's asked to close below instead, which also covers a copy running without its window.
 CloseApplications=no
 
 [Tasks]
@@ -54,5 +54,5 @@ begin
   Result := '';
   if FileExists(ExpandConstant('{app}\JobHunter.exe')) then
     if not Exec(ExpandConstant('{app}\JobHunter.exe'), '--quit', '', SW_HIDE, ewWaitUntilTerminated, Code) or (Code <> 0) then
-      Result := 'JobHunter is still open. Choose Quit in JobHunter, then try again.';
+      Result := 'JobHunter is still open. Close it, then try again.';
 end;

@@ -24,7 +24,7 @@ export function ApplicationsPage({ applications, track }: { applications: Applic
           {applications.map((a) => (
             <li className="card" key={a.id}>
               <div>
-                <h2>{a.link ? <a href={a.link} target="_blank" rel="noopener noreferrer">{a.title}<LinkIcon /><span className="sr">(opens a new tab)</span></a> : a.title}</h2>
+                <h2>{a.link ? <a href={a.link} target="_blank" rel="noopener noreferrer">{a.title}<LinkIcon /><span className="sr">(opens in your browser)</span></a> : a.title}</h2>
                 <p>{[a.company, a.location].filter(Boolean).join(", ")}</p>
                 <p className="hint">Applied {dateText(a.applied_on)}, found on {a.source}</p>
               </div>

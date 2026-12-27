@@ -1,7 +1,7 @@
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "vite";
 
-// `npm run dev` needs the Python server running too (python app.py --no-browser).
+// `npm run dev` needs the Python server running too (python app.py --no-window).
 export default defineConfig({
   plugins: [react()],
   build: { outDir: "../jobhunter/app/static", emptyOutDir: true },

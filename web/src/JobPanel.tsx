@@ -54,7 +54,7 @@ export function JobPanel({ job: j, position, kit, track, applying, onApplying, o
           <h2 id="panel-title">{j.title}</h2>
           <p className="panel-company">{[j.company, j.location].filter(Boolean).join(", ")}</p>
           <div className="panel-actions">
-            {j.link && <a ref={(el) => { apply.current = el; }} className={j.application ? "button" : "button primary"} href={j.link} target="_blank" rel="noopener noreferrer" onClick={() => onApplying(true)}>{j.application ? "Open again" : "Apply"}<LinkIcon /><span className="sr">(opens a new tab)</span></a>}
+            {j.link && <a ref={(el) => { apply.current = el; }} className={j.application ? "button" : "button primary"} href={j.link} target="_blank" rel="noopener noreferrer" onClick={() => onApplying(true)}>{j.application ? "Open again" : "Apply"}<LinkIcon /><span className="sr">(opens in your browser)</span></a>}
             {!j.application && <button type="button" className="button" disabled={marking} onClick={() => record(() => track.applied(j))}><CheckIcon />Mark as applied</button>}
             <LevelTag level={j.level} />
           </div>

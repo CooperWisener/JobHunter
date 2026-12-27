@@ -98,11 +98,11 @@ jobs:
           dist/JobHunter-Setup.exe /VERYSILENT /SUPPRESSMSGBOXES
           python installer/check_app.py "$folder/JobHunter.exe" "$JOBHUNTER_VERSION"
           echo "Update it while it's open"
-          "$folder/JobHunter.exe" --no-browser
-          test -f "$data/port"
+          opened() { "$folder/JobHunter.exe" & for i in $(seq 90); do [ -f "$data/data/port" ] && return; sleep 1; done; return 1; }
+          opened
           dist/JobHunter-Setup.exe /VERYSILENT /SUPPRESSMSGBOXES
-          test ! -f "$data/port"
-          "$folder/JobHunter.exe" --no-browser
+          test ! -f "$data/data/port"
+          opened
           echo "Remove it while it's open. Personal details should stay."
           "$folder/unins000.exe" /VERYSILENT /SUPPRESSMSGBOXES
           for i in $(seq 60); do [ -f "$folder/JobHunter.exe" ] || break; sleep 1; done
@@ -133,12 +133,16 @@ jobs:
           python installer/check_app.py "$app" "$JOBHUNTER_VERSION"
           echo "Open it twice the way Finder does"
           data="$HOME/Library/Application Support/JobHunter"
-          open -W installed/JobHunter.app --args --no-browser
-          port=$(cat "$data/port")
-          open -W installed/JobHunter.app --args --no-browser
-          test "$(cat "$data/port")" = "$port"
+          open installed/JobHunter.app
+          for i in $(seq 90); do grep -qs "showing the page" "$data"/logs/*.log && break; sleep 1; done
+          grep "showing the page" "$data"/logs/*.log
+          port=$(cat "$data/data/port")
+          open installed/JobHunter.app
+          sleep 3
+          test "$(cat "$data/data/port")" = "$port"
+          test "$(ls "$data/logs" | wc -l)" -eq 1
           "$app" --quit
-          test ! -f "$data/port"
+          test ! -f "$data/data/port"
 
       - uses: actions/upload-artifact@v7
         with:

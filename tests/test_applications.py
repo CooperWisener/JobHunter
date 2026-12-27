@@ -137,3 +137,40 @@ def test_degree_is_read_even_for_searches_saved_before(app):
     assert [(j["degree"], j["degree_quote"]) for j in jobs] == [("Master's", "Master's degree"), ("", "")]
     rows = list(csv.DictReader(io.StringIO(client.post("/api/searches/s1/export", json={"format": "csv"}).content.decode("utf-8-sig"))))
     assert [r["Degree Needed"] for r in rows] == ["Master's", "Not stated"]
+
+
+FROM_EXTENSION = {"Origin": "moz-extension://1b2c", "Sec-Fetch-Site": "cross-site", "X-JobHunter-Extension": "1"}
+
+
+def test_the_extension_can_mark_the_job_being_applied_to(app):
+    client, store = app
+    add(store, "s1", make_job())
+    job = client.get("/api/searches/s1").json()["jobs"][0]
+    assert client.get("/api/applying", headers=FROM_EXTENSION).json() == {"name": None}
+    assert client.post("/api/applying/applied", headers=FROM_EXTENSION).status_code == 404
+    assert client.put("/api/applying", json={"search_id": "s1", "job_id": job["id"]}).status_code == 204
+    assert client.get("/api/applying", headers=FROM_EXTENSION).json() == {"name": "Data Analyst at Acme"}
+    assert client.post("/api/applying/applied", headers=FROM_EXTENSION).status_code == 204
+    assert [a["title"] for a in client.get("/api/applications").json()] == ["Data Analyst"]
+    assert client.get("/api/applying").json() == {"name": None}
+    client.put("/api/applying", json={"search_id": "s1", "job_id": job["id"]})
+    client.put("/api/applying", json=None)
+    assert client.get("/api/applying").json() == {"name": None}
+
+
+def test_the_extension_gets_only_what_it_needs_and_websites_get_nothing(app):
+    client, _ = app
+    assert client.get("/api/profile", headers=FROM_EXTENSION).status_code == 200
+    assert client.post("/api/profile/answers", json=[], headers=FROM_EXTENSION).status_code == 200
+    # Chrome and Firefox leave the origin out of some requests.
+    assert client.get("/api/profile", headers={k: v for k, v in FROM_EXTENSION.items() if k != "Origin"}).status_code == 200
+    for method, path in (("PUT", "/api/profile"), ("DELETE", "/api/profile"), ("GET", "/api/applications"), ("GET", "/api/searches"),
+                         ("PUT", "/api/applying"), ("DELETE", "/api/resumes/abc")):
+        assert client.request(method, path, headers=FROM_EXTENSION).status_code in (403, 404), (method, path)
+    for origin in ("https://example.com", "null", "http://127.0.0.1:9999"):
+        assert client.get("/api/profile", headers=FROM_EXTENSION | {"Origin": origin}).status_code == 403
+    # Without the header it's treated like any other website. With it, a browser asks first, and is told no.
+    assert client.get("/api/profile", headers={"Sec-Fetch-Site": "cross-site"}).status_code == 403
+    asked = client.options("/api/profile", headers={"Origin": "https://example.com", "Access-Control-Request-Method": "GET",
+                                                    "Access-Control-Request-Headers": "x-jobhunter-extension"})
+    assert asked.status_code == 403 and "access-control-allow-origin" not in asked.headers
