@@ -22,6 +22,10 @@ _MAX_UNZIPPED = 100 * 1024 * 1024
 _SSN = re.compile(r"(?<!\d)\d{3}-\d{2}-\d{4}(?!\d)")
 _SSN_QUESTION = re.compile(r"social security|\bssn\b", re.I)
 
+
+def has_ssn(text: str) -> bool:
+    return bool(_SSN.search(text))
+
 Line = Annotated[str, StringConstraints(strip_whitespace=True, max_length=300)]
 Text = Annotated[str, StringConstraints(max_length=10_000)]
 Question = Annotated[str, StringConstraints(strip_whitespace=True, max_length=1000)]     # some forms ask at length

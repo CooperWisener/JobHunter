@@ -1,11 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { BLANK, addJobs, dateText, durationText, estimateSeconds, filterJobs, jobDates, kitGroups, matchJobs, hasGraduateDegree, mergeSaved, needsGraduateDegree, newDetails, parseCity, parseDescription, placesText, postedText, sortJobs, tidyProfile } from "./logic";
+import { BLANK, addJobs, dateText, durationText, estimateSeconds, filterJobs, jobDates, kitGroups, matchJobs, hasGraduateDegree, importedText, mergeSaved, needsGraduateDegree, newDetails, parseCity, parseDescription, placesText, postedText, sortJobs, tidyProfile } from "./logic";
 import type { Job, Profile, Work } from "./types";
 
 const job = (over: Partial<Job>): Job => ({
   id: "x", match: 90, title: "Data Analyst", searched_title: "Data Analyst", company: "Acme", location: "Chicago, IL", level: "Entry",
   level_reason: "", experience: "Not listed", degree: "", degree_quote: "", pay: "", pay_sort: null, date_posted: null, date_collected: null,
-  source: "Indeed", description: "", link: "", application: null, flag: null, ...over,
+  source: "Indeed", description: "", link: "", application: null, maybe: null, flag: null, ...over,
 });
 const ids = (jobs: Job[]) => jobs.map((j) => j.id).join("");
 
@@ -119,4 +119,12 @@ it("knows who has a graduate degree and which jobs need one", () => {
   for (const d of ["Master of Science", "Master's", "Masters in Data", "M.S.", "MS", "MBA", "Ph.D.", "PhD", "Doctorate", "J.D."]) expect(has("BS", d), d).toBe(true);
   for (const d of ["", "Bachelor of Science", "B.S.", "BS in Management", "BA", "Associate of Arts", "High school diploma"]) expect(has(d), d).toBe(false);
   expect(["", "Bachelor's", "Master's", "Doctorate"].map((degree) => needsGraduateDegree(job({ degree: degree as Job["degree"] })))).toEqual([false, false, true, true]);
+});
+
+it("says what an import did", () => {
+  const text = (added: number, already = 0, matched = 0, maybe = 0) => importedText({ added, already, matched, maybe });
+  expect(text(45, 3)).toBe("Added 45 jobs. 3 were already in your list.");
+  expect(text(1, 1, 1, 1)).toBe("Added 1 job. 1 was already in your list. In your saved results, 1 job is now marked as applied and 1 job might be one you applied to.");
+  expect(text(0, 2)).toBe("Nothing new to add. 2 were already in your list.");
+  expect(text(5, 0, 0, 2)).toBe("Added 5 jobs. In your saved results, 2 jobs might be ones you applied to.");
 });

@@ -37,7 +37,9 @@ export interface Job {
   source: string;
   description: string;
   link: string;
-  application: Pick<Application, "id" | "applied_on" | "notes"> | null;
+  application: (Pick<Application, "id" | "applied_on" | "notes"> & { imported: boolean }) | null;
+  /** An application that might be for this job, when it can't be told for sure. */
+  maybe: Pick<Application, "id" | "title" | "company" | "location" | "applied_on"> | null;
   flag: { id: string; reason: FlagReason; flagged_on: string } | null;
 }
 
@@ -97,12 +99,24 @@ export interface Application {
   id: string; title: string; company: string; location: string; link: string; source: string; applied_on: string; notes: string;
 }
 
+export type ImportField = "title" | "company" | "location" | "link" | "applied_on" | "status" | "notes" | "source" | "city" | "state";
+/** A CSV or Excel file of applications, as it was understood. sent is false if the file says it hasn't been applied to yet. */
+export interface ReadFile {
+  columns: { index: number; name: string; example: string }[];
+  chosen: Record<ImportField, number | null>;
+  jobs: (Omit<Application, "id"> & { sent: boolean })[];
+  unread: number; private: string[]; too_many: boolean;
+}
+export interface ImportResult { batch: string | null; added: number; already: number; matched: number; maybe: number; applications: Application[] }
+
 /** Ways to record what you decided about a job. Each keeps the results on screen up to date. */
 export interface Tracking {
   /** Show applications changed somewhere else, such as by the browser extension. */
   reload: (next: Application[]) => Promise<void>;
   applying: (job: Job | null) => void;
   applied: (job: Job) => Promise<void>;
+  /** Say whether a listing is a job already applied to, when it might be. */
+  same: (job: Job, same: boolean) => Promise<void>;
   notes: (applicationId: string, notes: string) => Promise<void>;
   remove: (applicationId: string) => Promise<void>;
   flag: (job: Job, reason: FlagReason) => Promise<void>;

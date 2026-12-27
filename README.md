@@ -1,6 +1,6 @@
 # JobHunter
 
-JobHunter is a job search app for Windows and Mac that runs on your own computer. Search several job sites at once for any job title. It shows the jobs that match, works out how senior each one is, removes duplicates, and lets you download the list as an Excel or CSV file.
+JobHunter is a job search app for Windows and Mac that runs on your own computer. Search several job sites at once for any job title. It shows the jobs that match, works out how senior each one is, removes duplicates, and lets you download the list as an Excel or CSV file. It also keeps track of the jobs you've applied to, including ones you bring in from your own spreadsheet.
 
 It reads public listings without logging in to any job site. It helps you apply by keeping your answers ready to copy, and an optional browser extension can fill in many forms. It never submits an application. You always do that yourself.
 
@@ -64,6 +64,19 @@ This copy and the downloaded app keep separate details. To move yours to the dow
 2. Open a job and choose **Apply**. The listing opens in your browser, and your answers appear in the app with a Copy button beside each one. The [browser extension](#the-browser-extension) can fill in many forms for you.
 3. When you've sent the application, choose **Yes, mark as applied**. If you applied some other way, open the job and choose **Mark as applied** instead. The job is added to **Applications** with the date and your notes, and shows Applied = Y in downloads.
 
+### Bringing in jobs you've already applied to
+
+If you keep track of applications in a spreadsheet, open **Applications** and choose **Import from a file**. It takes CSV and Excel (`.xlsx`) files up to 10 MB, and reads the first 5,000 rows. For a Google Sheet, download it as either one first. If an Excel file has several sheets, JobHunter reads the one that looks most like a list of applications.
+
+1. JobHunter works out which column is which from its name and what's in it, so the layout doesn't matter. Change any it got wrong.
+2. Check the list. Jobs your file says you haven't applied to yet start unticked. Other columns, such as salary or status, are kept in the notes. Columns that look like passwords or personal questions are left out.
+3. Choose **Import**. Jobs already in your list aren't added twice, and **Undo import** takes the new ones back out. Undo is offered until you leave the page. After that, remove jobs one at a time.
+
+Imported jobs are matched to the listings in your saved results and later searches:
+
+- **Applied:** the link is the same, or the title, company and location are. If a match is wrong, open the job and choose **That was a different job**. The imported entry and its notes are kept.
+- **A yellow caution sign, "May have applied":** it looks like a job on your list, but something is missing or worded differently. Open the job to say whether it's the same one. Downloads show Applied = Maybe.
+
 ### The browser extension
 
 The JobHunter extension fills in application forms from your profile, in Chrome, Edge and Firefox. It's optional.
@@ -103,6 +116,7 @@ Download [JobHunter-Extension.zip](https://github.com/CooperWisener/JobHunter/re
   - **Source code:** `data` in the project folder, which Git ignores
 - They aren't encrypted, so anyone who can use your computer account can read them.
 - JobHunter doesn't send them anywhere. The browser extension puts them into a form only when you click **Fill this page**, and that site can then see them.
+- A spreadsheet you import is read on your computer. JobHunter saves the jobs you choose, not the file.
 - There's no place for your Social Security number, birth date, bank details or passwords. Don't add them to notes or answers.
 - **Delete my profile** on the Profile page removes your details and resumes. Your list of applications stays until you remove its entries.
 
@@ -124,6 +138,8 @@ If none of these apply, the level is "Unclear". You choose which levels to see, 
 - **LinkedIn blocks automated searches quickly.** JobHunter waits and retries once, then skips LinkedIn for the rest of that search. The other sites carry on. LinkedIn is off unless you turn it on.
 - **Bigger searches take longer,** because every title is searched in every city, with pauses in between. The form shows an estimate.
 - **Direct company links mostly come from Indeed.** LinkedIn and Glassdoor usually link to their own pages.
+- **Import can misread a file.** Check the preview before you import. Dates such as 3/4/2026 are read month first, unless another date in that column shows the day comes first.
+- **Matching isn't perfect.** The same job under a very different title or company name won't be noticed, and two openings with the same title, company and location look like one.
 - **The extension can break when a site changes its form.** Always check what it filled in.
 
 Each time the app starts, it writes a log to the `logs` folder, beside `data`, with its searches and any site errors.
@@ -157,6 +173,7 @@ To build the app for the computer you're on:
 | `jobhunter/desktop.py` | Shows the window, and starts and stops the server |
 | `installer/` | Builds the downloads |
 | `jobhunter/app/` | The app's server, downloads, profile and applications |
+| `jobhunter/app/importer.py`, `jobhunter/app/applied.py` | Read a file of applications, and match them to listings |
 | `jobhunter/search.py` | Runs a search from start to finish |
 | `jobhunter/matching.py` | Scores how close a job title is to the one you searched for |
 | `jobhunter/sources/` | Searches the job sites |

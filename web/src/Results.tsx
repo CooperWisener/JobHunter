@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { api } from "./api";
-import { DownloadIcon, FlagIcon, PrevIcon } from "./icons";
+import { CautionIcon, DownloadIcon, FlagIcon, PrevIcon } from "./icons";
 import { JobPanel } from "./JobPanel";
 import { LevelTag } from "./LevelTag";
 import { filterJobs, FLAGS, hasGraduateDegree, needsGraduateDegree, listText, placesText, postedText, siteName, sortJobs, startsDescending, type Sort, type SortKey } from "./logic";
@@ -194,6 +194,7 @@ function Row({ job: j, onOpen }: { job: Job; onOpen: () => void }) {
         <button type="button" id={`job-${j.id}`} aria-haspopup="dialog" onClick={(e) => { e.stopPropagation(); onOpen(); }}>{j.title}</button>
         <span className="sub">{j.company}</span>
         {j.application && <span className="tag applied-tag">Applied</span>}
+        {j.maybe && <span className="maybe-tag" title="This looks like a job on your Applications list. Open it to check."><CautionIcon />May have applied</span>}
         {j.flag && <span className="tag applied-tag">{FLAGS[j.flag.reason]}</span>}
       </td>
       <td role="cell" className="c-location">{j.location}</td>

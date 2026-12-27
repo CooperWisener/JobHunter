@@ -34,7 +34,7 @@ def to_csv(jobs: list[dict]) -> bytes:
 
 def _value(job: dict, key: str):
     if key == "application":
-        return "Y" if job.get(key) else "N"
+        return "Y" if job.get(key) else "Maybe" if job.get("maybe") else "N"
     return job.get(key) or "Not stated" if key == "degree" else job.get(key)
 
 
@@ -60,7 +60,7 @@ def to_xlsx(jobs: list[dict]) -> bytes:
     ws.freeze_panes = "A2"
     last = max(len(jobs) + 1, 2)
     ws.auto_filter.ref = f"A1:{get_column_letter(len(COLUMNS))}{last}"
-    yes_no = DataValidation(type="list", formula1='"Y,N"', allow_blank=True)
+    yes_no = DataValidation(type="list", formula1='"Y,N,Maybe"', allow_blank=True)
     applied = get_column_letter(HEADERS.index("Applied") + 1)
     yes_no.add(f"{applied}2:{applied}{last}")
     ws.add_data_validation(yes_no)

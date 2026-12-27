@@ -11,7 +11,8 @@ from contextlib import closing
 from datetime import date, datetime
 from pathlib import Path
 
-from jobhunter.dedupe import opening_key
+from jobhunter.app.applied import Finder, already_listed, opening_of
+from jobhunter.dedupe import norm_company
 from jobhunter.degrees import degree_needed
 
 KEEP_SEARCHES = 20
@@ -34,7 +35,12 @@ class Store:
             # Applications keep their own copy of the job, because old searches are cleared out.
             db.execute("CREATE TABLE IF NOT EXISTS applications ("
                        " id TEXT PRIMARY KEY, opening TEXT, title TEXT, company TEXT, location TEXT, link TEXT,"
-                       " source TEXT, applied_on TEXT, notes TEXT)")
+                       " source TEXT, applied_on TEXT, notes TEXT, batch TEXT)")
+            if "batch" not in {c["name"] for c in db.execute("PRAGMA table_info(applications)")}:
+                db.execute("ALTER TABLE applications ADD COLUMN batch TEXT")      # which import it came from
+            # What the person said when a listing might have been one they'd applied to.
+            db.execute("CREATE TABLE IF NOT EXISTS same_job ("
+                       " application_id TEXT, job_id TEXT, opening TEXT, same INTEGER, PRIMARY KEY (application_id, job_id))")
             db.execute("CREATE TABLE IF NOT EXISTS flagged (id TEXT PRIMARY KEY, opening TEXT, reason TEXT, flagged_on TEXT)")
 
     def _open(self) -> sqlite3.Connection:
@@ -88,15 +94,15 @@ class Store:
     def applications(self) -> list[dict]:
         with closing(self._open()) as db:
             rows = db.execute("SELECT * FROM applications ORDER BY applied_on DESC, rowid DESC").fetchall()
-        return [{k: r[k] for k in r.keys() if k != "opening"} for r in rows]
+        return [{k: r[k] for k in r.keys() if k not in ("opening", "batch")} for r in rows]
 
     def add_application(self, job: dict) -> None:
         """Record today as the day this person applied. Does nothing if the job is already recorded."""
         if self._mark([job])[0]["application"]:
             return
         with closing(self._open()) as db, db:
-            db.execute("INSERT INTO applications VALUES (?, ?, ?, ?, ?, ?, ?, ?, '')",
-                       (job["id"], _opening(job), job["title"], job["company"], job["location"], job["link"],
+            db.execute("INSERT INTO applications VALUES (?, ?, ?, ?, ?, ?, ?, ?, '', NULL)",
+                       (job["id"], opening_of(job), job["title"], job["company"], job["location"], job["link"],
                         job["source"], date.today().isoformat()))
 
     def set_notes(self, application_id: str, notes: str) -> bool:
@@ -106,6 +112,47 @@ class Store:
     def delete_application(self, application_id: str) -> None:
         with closing(self._open()) as db, db:
             db.execute("DELETE FROM applications WHERE id = ?", (application_id,))
+            db.execute("DELETE FROM same_job WHERE application_id = ?", (application_id,))
+
+    def import_applications(self, jobs: list[dict]) -> dict:
+        """Add jobs read from a file, leaving out ones already listed. Says how many listings they matched."""
+        batch, new = uuid.uuid4().hex[:12], []
+        have = self.applications()
+        by_company: dict[str, list[dict]] = {}
+        for a in have:
+            by_company.setdefault(norm_company(a["company"]), []).append(a)
+        for job in jobs:
+            near = by_company.setdefault(norm_company(job["company"]), [])
+            if not already_listed(job, near):
+                near.append(job)
+                new.append(job)
+        with closing(self._open()) as db, db:
+            # Listed last to first, so jobs from the same day keep the file's order.
+            db.executemany("INSERT INTO applications VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                           [(uuid.uuid4().hex[:12], opening_of(j), j["title"], j["company"], j["location"], j["link"], j["source"],
+                             j["applied_on"], j["notes"], batch) for j in reversed(new)])
+            ids = {r["id"] for r in db.execute("SELECT id FROM applications WHERE batch = ?", (batch,))}
+            searches = [json.loads(r["jobs"]) for r in db.execute("SELECT jobs FROM searches")]
+        listings = {j["id"]: j for jobs in searches for j in jobs}
+        marked = self._mark(list(listings.values()))
+        return {"batch": batch if new else None, "added": len(new), "already": len(jobs) - len(new),
+                "matched": sum(bool(j["application"]) and j["application"]["id"] in ids for j in marked),
+                "maybe": sum(bool(j["maybe"]) and j["maybe"]["id"] in ids for j in marked)}
+
+    def undo_import(self, batch: str) -> None:
+        with closing(self._open()) as db, db:
+            db.execute("DELETE FROM same_job WHERE application_id IN (SELECT id FROM applications WHERE batch = ?)", (batch,))
+            db.execute("DELETE FROM applications WHERE batch = ?", (batch,))
+
+    def answer_same(self, job: dict, application_id: str, same: bool) -> bool:
+        """The person says whether a listing is the job they applied to. It counts for other sites' copies too."""
+        with closing(self._open()) as db, db:
+            if not db.execute("SELECT 1 FROM applications WHERE id = ?", (application_id,)).fetchone():
+                return False
+            # The latest answer wins, including one given on another site's copy.
+            db.execute("DELETE FROM same_job WHERE application_id = ? AND opening = ?", (application_id, opening_of(job)))
+            db.execute("INSERT OR REPLACE INTO same_job VALUES (?, ?, ?, ?)", (application_id, job["id"], opening_of(job), same))
+            return True
 
     # ---------- jobs flagged as not a fit ----------
 
@@ -114,22 +161,25 @@ class Store:
         have = self._mark([job])[0]["flag"]
         with closing(self._open()) as db, db:
             db.execute("INSERT INTO flagged VALUES (?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET reason = excluded.reason",
-                       (have["id"] if have else job["id"], _opening(job), reason, date.today().isoformat()))
+                       (have["id"] if have else job["id"], opening_of(job), reason, date.today().isoformat()))
 
     def unflag(self, flag_id: str) -> None:
         with closing(self._open()) as db, db:
             db.execute("DELETE FROM flagged WHERE id = ?", (flag_id,))
 
     def _mark(self, jobs: list[dict]) -> list[dict]:
-        """Add each job's application and flag, if any. Another site's copy of the same opening counts too."""
+        """Add each job's application and flag, if any, and an application that might be for it. Another site's copy counts too."""
         with closing(self._open()) as db:
-            applied = _finder(db.execute("SELECT id, opening, applied_on, notes FROM applications").fetchall())
+            applications = [dict(r) for r in db.execute("SELECT * FROM applications ORDER BY applied_on DESC, rowid DESC")]
+            applied = Finder(applications, [dict(r) for r in db.execute("SELECT * FROM same_job")])
             flagged = _finder(db.execute("SELECT id, opening, reason, flagged_on FROM flagged").fetchall())
         out = []
         for j in jobs:
-            application = applied(j)
+            application, maybe = applied.look_up(j)
             # A job you applied to always stays in view.
-            out.append(j | {"application": application, "flag": None if application else flagged(j)})
+            out.append(j | {"application": application and {k: application[k] for k in ("id", "applied_on", "notes")} | {"imported": bool(application["batch"])},
+                            "maybe": maybe and {k: maybe[k] for k in ("id", "title", "company", "location", "applied_on")},
+                            "flag": None if application else flagged(j)})
         return out
 
     # ---------- application profile ----------
@@ -192,12 +242,7 @@ def _finder(rows: list[sqlite3.Row]):
     info = [{k: r[k] for k in r.keys() if k != "opening"} for r in rows]
     by_id = {x["id"]: x for x in info}
     by_opening = {r["opening"]: x for r, x in zip(rows, info) if r["opening"]}
-    return lambda job: by_id.get(job["id"]) or by_opening.get(_opening(job))
-
-
-def _opening(job: dict) -> str | None:
-    """The same opening has the same key on every site. None if there's no company to tell openings apart."""
-    return opening_key(job["title"], job["company"], job["location"]) if job["company"] else None
+    return lambda job: by_id.get(job["id"]) or by_opening.get(opening_of(job))
 
 
 def safe_name(name: str, kind: str) -> str:

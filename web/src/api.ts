@@ -1,4 +1,4 @@
-import type { About, Application, Finished, FlagReason, Kit, Profile, Running, Saved, SearchForm, Summary } from "./types";
+import type { About, Application, Finished, FlagReason, ImportField, ImportResult, Kit, Profile, ReadFile, Running, Saved, SearchForm, Summary } from "./types";
 
 export class ApiError extends Error {
   constructor(message: string, readonly status: number, readonly field?: string) {
@@ -50,6 +50,10 @@ export const api = {
   removeResume: (id: string) => json<Kit>(`/resumes/${id}`, "DELETE"),
   applications: () => json<Application[]>("/applications"),
   applied: (search: string, job: string) => json<Application[]>(`/searches/${search}/jobs/${job}/applied`, "POST"),
+  readFile: (f: File, columns: Partial<Record<ImportField, number | null>>) => json<ReadFile>(`/applications/read?columns=${encodeURIComponent(JSON.stringify(columns))}`, "POST", f),
+  importJobs: (jobs: Omit<Application, "id">[]) => json<ImportResult>("/applications/import", "POST", jobs),
+  undoImport: (batch: string) => json<Application[]>(`/applications/imports/${batch}`, "DELETE"),
+  sameJob: (search: string, job: string, application: string, same: boolean) => send(`/searches/${search}/jobs/${job}/same`, "POST", { application_id: application, same }),
   setNotes: (id: string, notes: string) => json<Application[]>(`/applications/${id}`, "PUT", { notes }),
   removeApplication: (id: string) => json<Application[]>(`/applications/${id}`, "DELETE"),
   flag: (search: string, job: string, reason: FlagReason) => send(`/searches/${search}/jobs/${job}/flag`, "POST", { reason }),

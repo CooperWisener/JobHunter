@@ -1,4 +1,4 @@
-import type { FlagReason, Job, Profile, SearchForm, Work } from "./types";
+import type { FlagReason, ImportResult, Job, Profile, SearchForm, Work } from "./types";
 
 export const BLANK: SearchForm = {
   titles: [], cities: [], radius: 25, remote: "yes", levels: ["entry"], include_unclear: true,
@@ -191,6 +191,21 @@ export const fileSize = (bytes: number) => (bytes < 1_000_000 ? `${Math.max(1, M
 export function dateText(iso: string): string {
   const [y, m, d] = iso.split("-").map(Number);
   return new Date(y, m - 1, d).toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric" });
+}
+
+export function shortDate(iso: string): string {
+  const [y, m, d] = iso.split("-").map(Number);
+  return new Date(y, m - 1, d).toLocaleDateString("en-US", { year: "numeric", month: "short", day: "numeric" });
+}
+
+/** What an import did, such as "Added 45 jobs. 3 were already in your list." */
+export function importedText({ added, already, matched, maybe }: Pick<ImportResult, "added" | "already" | "matched" | "maybe">): string {
+  const jobs = (n: number) => `${n.toLocaleString()} ${n === 1 ? "job" : "jobs"}`;
+  const out = [added ? `Added ${jobs(added)}.` : "Nothing new to add."];
+  if (already) out.push(`${already.toLocaleString()} ${already === 1 ? "was" : "were"} already in your list.`);
+  const found = [matched && `${jobs(matched)} ${matched === 1 ? "is" : "are"} now marked as applied`, maybe && `${jobs(maybe)} might be ${maybe === 1 ? "one" : "ones"} you applied to`].filter(Boolean);
+  if (found.length) out.push(`In your saved results, ${found.join(" and ")}.`);
+  return out.join(" ");
 }
 
 export interface KitGroup { title: string; rows: [label: string, value: string][] }

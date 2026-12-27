@@ -176,6 +176,7 @@ export function App() {
       notes: (id, notes) => change(api.setNotes(id, notes)),
       remove: (id) => change(api.removeApplication(id)),
       applying: (job) => void api.applying(resultsId!, job?.id ?? null).catch(() => {}),
+      same: async (job, same) => { await api.sameJob(resultsId!, job.id, (job.maybe ?? job.application)!.id, same); await refresh(); },
       flag: async (job, reason) => { await api.flag(resultsId!, job.id, reason); await refresh(); },
       unflag: async (id) => { await api.unflag(id); await refresh(); },
     };
