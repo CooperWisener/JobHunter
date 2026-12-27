@@ -1,10 +1,10 @@
 import { useMemo, useState } from "react";
 import { api } from "./api";
-import { DownloadIcon } from "./icons";
+import { DownloadIcon, FlagIcon, PrevIcon } from "./icons";
 import { JobPanel } from "./JobPanel";
 import { LevelTag } from "./LevelTag";
-import { filterJobs, listText, placesText, postedText, siteName, sortJobs, startsDescending, type Sort, type SortKey } from "./logic";
-import type { Finished, Job, Kit, Tracking } from "./types";
+import { filterJobs, FLAGS, listText, placesText, postedText, siteName, sortJobs, startsDescending, type Sort, type SortKey } from "./logic";
+import type { Finished, FlagReason, Job, Kit, Tracking } from "./types";
 
 const COLUMNS: [SortKey, string][] = [
   ["title", "Job"], ["location", "Location"], ["level", "Level"], ["pay_sort", "Yearly pay"], ["date_posted", "Posted"], ["match", "Match"],
@@ -25,13 +25,21 @@ export function Results({ search, active, kit, track }: Props) {
   const [hideApplied, setHideApplied] = useState(false);
   const [applyingTo, setApplyingTo] = useState<string | null>(null); // kept here so a trip to the Profile page comes back to it
 
-  const levels = useMemo(() => [...new Set(search.jobs.map((j) => j.level))].sort(), [search]);
-  const appliedTo = search.jobs.filter((j) => j.application).length;
+  const [viewFlagged, setViewFlagged] = useState(false);
+  const [undo, setUndo] = useState<{ job: Job; next: string | null } | null>(null); // the job just flagged, and the one shown after it
+  const [undoError, setUndoError] = useState("");
+
+  // Flagged jobs are kept out of everything on this page, and have a list of their own.
+  const flagged = search.jobs.filter((j) => j.flag).length;
+  const pool = useMemo(() => search.jobs.filter((j) => !!j.flag === viewFlagged), [search, viewFlagged]);
+  const count = search.count - flagged;
+  const levels = useMemo(() => [...new Set(pool.map((j) => j.level))].sort(), [pool]);
+  const appliedTo = pool.filter((j) => j.application).length;
   const shown = useMemo(() => {
-    // The open job stays in the list, so marking it as applied doesn't make it vanish.
-    const jobs = hideApplied ? search.jobs.filter((j) => !j.application || j.id === openId) : search.jobs;
+    // The open job stays in the list, so marking or flagging it doesn't make it vanish.
+    const jobs = search.jobs.filter((j) => j.id === openId || (!!j.flag === viewFlagged && !(hideApplied && j.application)));
     return sortJobs(filterJobs(jobs, text, level, title), sort);
-  }, [search, text, level, title, sort, hideApplied, openId]);
+  }, [search, viewFlagged, text, level, title, sort, hideApplied, openId]);
   const hidden = Object.entries(search.hidden).sort((a, b) => b[1] - a[1]);
   const respelled = search.searched.filter((t) => !search.request.titles.some((x) => x.toLowerCase() === t.toLowerCase()));
   const at = shown.findIndex((j) => j.id === openId);
@@ -43,6 +51,37 @@ export function Results({ search, active, kit, track }: Props) {
     requestAnimationFrame(() => (row?.isConnected ? row : document.getElementById("results-heading"))?.focus());
   }
 
+  /** Flag the open job and move on to the next one. */
+  async function flag(reason: FlagReason) {
+    const job = shown[at], next = (shown[at + 1] ?? shown[at - 1])?.id ?? null;
+    await track.flag(job, reason);
+    setUndo({ job, next }); setUndoError("");
+    if (next) setOpenId(next); else { close(); }
+  }
+
+  async function putBack() {
+    const { job } = undo!;
+    try {
+      const now = search.jobs.find((j) => j.id === job.id);
+      if (now?.flag) await track.unflag(now.flag.id);
+      setUndo(null); setOpenId(job.id);
+    } catch (e) { setUndoError((e as Error).message); }
+  }
+
+  function clearFilters() { setText(""); setLevel(""); setTitle(""); setHideApplied(false); }
+  function switchView(on: boolean) {
+    setViewFlagged(on); clearFilters(); setUndo(null);
+    requestAnimationFrame(() => document.getElementById("results-heading")?.focus());
+  }
+
+  const notice = undo && (
+    <div className="note undo" role="status">
+      <span>{undo.job.title}{undo.job.company && ` at ${undo.job.company}`} won't show up again.</span>
+      <button type="button" className="button plain" onClick={putBack}>Undo</button>
+      {undoError && <span className="error">{undoError}</span>}
+    </div>
+  );
+
   function sortBy(key: SortKey) {
     setSort((s) => (s.key === key ? { key, desc: !s.desc } : { key, desc: startsDescending(key) }));
   }
@@ -51,11 +90,15 @@ export function Results({ search, active, kit, track }: Props) {
     <section className="results" aria-labelledby="results-heading">
       <header className="results-head">
         <div>
-          <h1 id="results-heading" tabIndex={-1}>{search.count.toLocaleString()} {search.count === 1 ? "job" : "jobs"} found</h1>
+          <h1 id="results-heading" tabIndex={-1}>{viewFlagged ? `${flagged} flagged ${flagged === 1 ? "job" : "jobs"}` : `${count.toLocaleString()} ${count === 1 ? "job" : "jobs"} found`}</h1>
           <p className="hint">{listText(search.searched)}, {placesText(search.request)}</p>
         </div>
-        {search.count > 0 && <Downloads search={search} shown={shown} all={sortJobs(search.jobs, sort)} />}
+        {!viewFlagged && count > 0 && <Downloads search={search} shown={shown.filter((j) => !j.flag)} all={sortJobs(pool, sort)} />}
       </header>
+      {(viewFlagged || flagged > 0) && (viewFlagged
+        ? <button type="button" className="button plain flag-view" onClick={() => switchView(false)}><PrevIcon />Back to your {count.toLocaleString()} {count === 1 ? "job" : "jobs"}</button>
+        : <button type="button" className="button plain flag-view" onClick={() => switchView(true)}><FlagIcon />View {flagged} you flagged</button>)}
+      {!openId && notice}
 
       {respelled.length > 0 && <p className="note">Spelling fixed. We searched for {listText(respelled)}.</p>}
       {search.status === "cancelled" && <p className="note warn">You cancelled this search, so it may be missing jobs.</p>}
@@ -69,13 +112,18 @@ export function Results({ search, active, kit, track }: Props) {
           <p>These changes usually help:</p>
           <ul><li>Look further back, or widen the distance</li><li>Choose more experience levels</li><li>Allow loosely related titles</li></ul>
         </div>
+      ) : pool.length === 0 ? (
+        <div className="empty">
+          <h2>{viewFlagged ? "No flagged jobs left here" : "You've flagged every job in this search"}</h2>
+          <p>{viewFlagged ? "They're all back in your results." : "Try another search, or look over the ones you flagged."}</p>
+        </div>
       ) : (
         <>
           {search.searched.length > 1 && (
             <div className="tabs" role="group" aria-label="Show jobs for">
               {["", ...search.searched].map((t) => (
                 <button type="button" key={t} aria-pressed={title === t} onClick={() => setTitle(t)}>
-                  {t || "All titles"} <span>{t ? search.jobs.filter((j) => j.searched_title === t).length : search.count}</span>
+                  {t || "All titles"} <span>{t ? pool.filter((j) => j.searched_title === t).length : pool.length}</span>
                 </button>
               ))}
             </div>
@@ -93,12 +141,12 @@ export function Results({ search, active, kit, track }: Props) {
               </select></label>
           </div>
           {appliedTo > 0 && <label className="check hide-applied"><input type="checkbox" checked={hideApplied} onChange={() => setHideApplied(!hideApplied)} />Hide {appliedTo} you've applied to</label>}
-          <p className="count hint" role="status">{shown.length === search.count ? "" : `Showing ${shown.length} of ${search.count}`}</p>
+          <p className="count hint" role="status">{shown.length >= pool.length ? "" : `Showing ${shown.length} of ${pool.length}`}</p>
 
           {shown.length === 0 ? (
             <div className="empty">
               <h2>Nothing matches those filters</h2>
-              <button type="button" className="button" onClick={() => { setText(""); setLevel(""); setTitle(""); setHideApplied(false); }}>Show all {search.count} jobs</button>
+              <button type="button" className="button" onClick={clearFilters}>Show all {pool.length} jobs</button>
             </div>
           ) : (
             <div className="table-wrap">
@@ -111,22 +159,22 @@ export function Results({ search, active, kit, track }: Props) {
                     </th>
                   ))}
                 </tr></thead>
-                <tbody role="rowgroup">{shown.map((j) => <Row key={j.id} job={j} onOpen={() => setOpenId(j.id)} />)}</tbody>
+                <tbody role="rowgroup">{shown.map((j) => <Row key={j.id} job={j} onOpen={() => { setUndo(null); setOpenId(j.id); }} />)}</tbody>
               </table>
             </div>
           )}
         </>
       )}
 
-      {hidden.length > 0 && (
+      {(hidden.length > 0 || flagged > 0) && (
         <details className="left-out">
-          <summary>{search.found.toLocaleString()} listings checked, {(search.found - search.count).toLocaleString()} left out</summary>
-          <ul>{hidden.map(([why, n]) => <li key={why}><b>{n}</b> {why}</li>)}</ul>
+          <summary>{search.found.toLocaleString()} listings checked, {(search.found - count).toLocaleString()} left out</summary>
+          <ul>{hidden.map(([why, n]) => <li key={why}><b>{n}</b> {why}</li>)}{flagged > 0 && <li><b>{flagged}</b> flagged by you</li>}</ul>
         </details>
       )}
 
       {active && at >= 0 && (
-        <JobPanel job={shown[at]} kit={kit} track={track} applying={applyingTo === openId} onApplying={(on) => setApplyingTo(on ? openId : null)} position={`${at + 1} of ${shown.length}`} onClose={close}
+        <JobPanel job={shown[at]} kit={kit} track={track} applying={applyingTo === openId} onApplying={(on) => setApplyingTo(on ? openId : null)} position={`${at + 1} of ${shown.length}`} onClose={close} onFlag={flag} notice={undo?.next === openId && notice}
           onPrev={at > 0 ? () => setOpenId(shown[at - 1].id) : undefined}
           onNext={at < shown.length - 1 ? () => setOpenId(shown[at + 1].id) : undefined} />
       )}
@@ -141,6 +189,7 @@ function Row({ job: j, onOpen }: { job: Job; onOpen: () => void }) {
         <button type="button" id={`job-${j.id}`} aria-haspopup="dialog" onClick={(e) => { e.stopPropagation(); onOpen(); }}>{j.title}</button>
         <span className="sub">{j.company}</span>
         {j.application && <span className="tag applied-tag">Applied</span>}
+        {j.flag && <span className="tag applied-tag">{FLAGS[j.flag.reason]}</span>}
       </td>
       <td role="cell" className="c-location">{j.location}</td>
       <td role="cell" className="c-level"><LevelTag level={j.level} />{j.experience !== "Not listed" && <span className="sub">{j.experience}</span>}</td>

@@ -34,6 +34,7 @@ class Store:
             db.execute("CREATE TABLE IF NOT EXISTS applications ("
                        " id TEXT PRIMARY KEY, opening TEXT, title TEXT, company TEXT, location TEXT, link TEXT,"
                        " source TEXT, applied_on TEXT, notes TEXT)")
+            db.execute("CREATE TABLE IF NOT EXISTS flagged (id TEXT PRIMARY KEY, opening TEXT, reason TEXT, flagged_on TEXT)")
 
     def _open(self) -> sqlite3.Connection:
         # A connection per call: requests and searches run on different threads.
@@ -75,7 +76,7 @@ class Store:
         with closing(self._open()) as db:
             r = db.execute("SELECT * FROM searches WHERE id = ?", (search_id,)).fetchone()
         return r and {"id": r["id"], "request": json.loads(r["request"]), "finished_at": r["finished_at"],
-                      **json.loads(r["summary"]), "jobs": self._mark_applied(json.loads(r["jobs"]))}
+                      **json.loads(r["summary"]), "jobs": self._mark(json.loads(r["jobs"]))}
 
     # ---------- jobs applied to ----------
 
@@ -86,7 +87,7 @@ class Store:
 
     def add_application(self, job: dict) -> None:
         """Record today as the day this person applied. Does nothing if the job is already recorded."""
-        if self._mark_applied([job])[0]["application"]:
+        if self._mark([job])[0]["application"]:
             return
         with closing(self._open()) as db, db:
             db.execute("INSERT INTO applications VALUES (?, ?, ?, ?, ?, ?, ?, ?, '')",
@@ -101,14 +102,30 @@ class Store:
         with closing(self._open()) as db, db:
             db.execute("DELETE FROM applications WHERE id = ?", (application_id,))
 
-    def _mark_applied(self, jobs: list[dict]) -> list[dict]:
-        """Add each job's application, if there is one. Another site's copy of the same opening counts too."""
+    # ---------- jobs flagged as not a fit ----------
+
+    def flag(self, job: dict, reason: str) -> None:
+        """Keep a job out of these results and later ones. Flagging it again changes the reason."""
+        have = self._mark([job])[0]["flag"]
+        with closing(self._open()) as db, db:
+            db.execute("INSERT INTO flagged VALUES (?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET reason = excluded.reason",
+                       (have["id"] if have else job["id"], _opening(job), reason, date.today().isoformat()))
+
+    def unflag(self, flag_id: str) -> None:
+        with closing(self._open()) as db, db:
+            db.execute("DELETE FROM flagged WHERE id = ?", (flag_id,))
+
+    def _mark(self, jobs: list[dict]) -> list[dict]:
+        """Add each job's application and flag, if any. Another site's copy of the same opening counts too."""
         with closing(self._open()) as db:
-            rows = db.execute("SELECT id, opening, applied_on, notes FROM applications").fetchall()
-        info = [{"id": r["id"], "applied_on": r["applied_on"], "notes": r["notes"]} for r in rows]
-        by_id = {a["id"]: a for a in info}
-        by_opening = {r["opening"]: a for r, a in zip(rows, info) if r["opening"]}
-        return [j | {"application": by_id.get(j["id"]) or by_opening.get(_opening(j))} for j in jobs]
+            applied = _finder(db.execute("SELECT id, opening, applied_on, notes FROM applications").fetchall())
+            flagged = _finder(db.execute("SELECT id, opening, reason, flagged_on FROM flagged").fetchall())
+        out = []
+        for j in jobs:
+            application = applied(j)
+            # A job you applied to always stays in view.
+            out.append(j | {"application": application, "flag": None if application else flagged(j)})
+        return out
 
     # ---------- application profile ----------
 
@@ -163,6 +180,14 @@ class Store:
             db.execute("DELETE FROM resumes WHERE id = ?", (resume_id,))
         if found["is_default"] and (left := self.resumes()):
             self.set_default_resume(left[0]["id"])
+
+
+def _finder(rows: list[sqlite3.Row]):
+    """Looks a job up by its own id, then by its opening."""
+    info = [{k: r[k] for k in r.keys() if k != "opening"} for r in rows]
+    by_id = {x["id"]: x for x in info}
+    by_opening = {r["opening"]: x for r, x in zip(rows, info) if r["opening"]}
+    return lambda job: by_id.get(job["id"]) or by_opening.get(_opening(job))
 
 
 def _opening(job: dict) -> str | None:

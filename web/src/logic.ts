@@ -1,4 +1,4 @@
-import type { Job, Profile, SearchForm, Work } from "./types";
+import type { FlagReason, Job, Profile, SearchForm, Work } from "./types";
 
 export const BLANK: SearchForm = {
   titles: [], cities: [], radius: 25, remote: "yes", levels: ["entry"], include_unclear: true,
@@ -77,6 +77,8 @@ export function filterJobs(jobs: Job[], text: string, level: string, title = "")
     return words.every((w) => all.includes(w));
   });
 }
+
+export const FLAGS: Record<FlagReason, string> = { not_interested: "Not interested", not_qualified: "Not qualified" };
 
 export function postedText(iso: string | null, today = new Date()): string {
   if (!iso) return "Not listed";

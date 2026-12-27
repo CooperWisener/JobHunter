@@ -32,6 +32,7 @@ It opens in your browser at http://127.0.0.1:8765. Keep the PowerShell window op
 - **Search** up to 5 job titles and 5 cities at once. Save a search to run it again later.
 - **Choose what to include:** job level, remote or not, pay, job type, posting date, and words to leave out.
 - **Look through the results.** Filter them by words or level, sort by any column, and click a job for the full description.
+- **Flag jobs that aren't a fit.** Open one and choose **Not interested** or **Not qualified**. It leaves your results and downloads, and stays out of later searches, even if another site lists it. To put one back, choose **View … you flagged** above the results.
 - **Download** the list as an Excel or CSV file. The Excel file can also be imported into Google Sheets.
 
 ### Applying to jobs

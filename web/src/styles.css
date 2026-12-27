@@ -297,6 +297,11 @@ body:has(dialog[open]) { overflow: hidden; }
 .applied-line { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 1rem; }
 .panel-body > .applied { margin: 0 0 1.25rem; padding: 1rem 1.25rem; border: 1px solid var(--line); border-radius: 12px; }
 .applied textarea.box, .applications textarea.box { min-height: 3.5rem; }
+.flagging { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .75rem; margin: -.25rem 0 1.25rem; }
+.flagging span { display: inline-flex; align-items: center; gap: .5rem; color: var(--muted); }
+.undo { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 1rem; }
+.panel .undo { margin: 0 0 1.25rem; }
+.flag-view { margin: -.5rem 0 .75rem; }
 .applied-tag { margin-top: .375rem; color: var(--on-tint); background: var(--tint); }
 .hide-applied { width: fit-content; min-height: 2.75rem; }
 .applications .lead { margin-bottom: 1.5rem; }

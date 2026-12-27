@@ -153,16 +153,18 @@ export function App() {
 
   const resultsId = results?.id;
   const track = useMemo<Tracking>(() => {
-    const change = async (work: Promise<Application[]>) => {
-      setApplications(await work);
+    const refresh = async () => {
       if (!resultsId) return;
       const fresh = await api.search(resultsId); // the server knows which other listings are the same job
       if (isFinished(fresh)) setResults((now) => (now?.id === fresh.id ? fresh : now));
     };
+    const change = async (work: Promise<Application[]>) => { setApplications(await work); await refresh(); };
     return {
       applied: (job) => change(api.applied(resultsId!, job.id)),
       notes: (id, notes) => change(api.setNotes(id, notes)),
       remove: (id) => change(api.removeApplication(id)),
+      flag: async (job, reason) => { await api.flag(resultsId!, job.id, reason); await refresh(); },
+      unflag: async (id) => { await api.unflag(id); await refresh(); },
     };
   }, [resultsId]);
 

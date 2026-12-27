@@ -36,7 +36,10 @@ export interface Job {
   description: string;
   link: string;
   application: Pick<Application, "id" | "applied_on" | "notes"> | null;
+  flag: { id: string; reason: FlagReason; flagged_on: string } | null;
 }
+
+export type FlagReason = "not_interested" | "not_qualified";
 
 export interface Summary {
   id: string;
@@ -91,9 +94,11 @@ export interface Application {
   id: string; title: string; company: string; location: string; link: string; source: string; applied_on: string; notes: string;
 }
 
-/** Ways to change the list of jobs applied to. Each keeps the results on screen up to date. */
+/** Ways to record what you decided about a job. Each keeps the results on screen up to date. */
 export interface Tracking {
   applied: (job: Job) => Promise<void>;
   notes: (applicationId: string, notes: string) => Promise<void>;
   remove: (applicationId: string) => Promise<void>;
+  flag: (job: Job, reason: FlagReason) => Promise<void>;
+  unflag: (flagId: string) => Promise<void>;
 }

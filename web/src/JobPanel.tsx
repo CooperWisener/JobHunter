@@ -1,14 +1,14 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Applied, ApplyPanel } from "./ApplyPanel";
-import { CheckIcon, CloseIcon, LinkIcon, NextIcon, PrevIcon } from "./icons";
-import { parseDescription, postedText } from "./logic";
+import { CheckIcon, CloseIcon, FlagIcon, LinkIcon, NextIcon, PrevIcon } from "./icons";
+import { dateText, FLAGS, parseDescription, postedText } from "./logic";
 import { LevelTag } from "./LevelTag";
-import type { Job, Kit, Tracking } from "./types";
+import type { FlagReason, Job, Kit, Tracking } from "./types";
 
-interface Props { job: Job; position: string; kit: Kit | null; track: Tracking; applying: boolean; onApplying: (on: boolean) => void; onClose: () => void; onPrev?: () => void; onNext?: () => void }
+interface Props { job: Job; position: string; kit: Kit | null; track: Tracking; applying: boolean; onApplying: (on: boolean) => void; onClose: () => void; onFlag: (reason: FlagReason) => Promise<void>; notice?: ReactNode; onPrev?: () => void; onNext?: () => void }
 
 /** Slides in from the right with everything about one job. Escape or a click outside closes it. */
-export function JobPanel({ job: j, position, kit, track, applying, onApplying, onClose, onPrev, onNext }: Props) {
+export function JobPanel({ job: j, position, kit, track, applying, onApplying, onClose, onFlag, notice, onPrev, onNext }: Props) {
   const dialog = useRef<HTMLDialogElement>(null);
   const body = useRef<HTMLDivElement>(null);
 
@@ -25,9 +25,9 @@ export function JobPanel({ job: j, position, kit, track, applying, onApplying, o
   // For a job applied to some other way, without going through Apply here.
   const [marking, setMarking] = useState(false);
   const [error, setError] = useState("");
-  async function mark() {
+  async function record(work: () => Promise<void>) {
     setMarking(true); setError("");
-    try { await track.applied(j); body.current?.focus(); }        // the button goes away once it's marked
+    try { await work(); body.current?.focus(); }        // the button goes away once it's marked
     catch (e) { setError((e as Error).message); }
     finally { setMarking(false); }
   }
@@ -50,13 +50,27 @@ export function JobPanel({ job: j, position, kit, track, applying, onApplying, o
         </div>
         {applying ? <ApplyPanel job={j} kit={kit} track={track} onBack={back} /> : (
         <div className="panel-body" ref={body} tabIndex={-1}>
+          {notice}
           <h2 id="panel-title">{j.title}</h2>
           <p className="panel-company">{[j.company, j.location].filter(Boolean).join(", ")}</p>
           <div className="panel-actions">
             {j.link && <a ref={(el) => { apply.current = el; }} className={j.application ? "button" : "button primary"} href={j.link} target="_blank" rel="noopener noreferrer" onClick={() => onApplying(true)}>{j.application ? "Open again" : "Apply"}<LinkIcon /><span className="sr">(opens a new tab)</span></a>}
-            {!j.application && <button type="button" className="button" disabled={marking} onClick={mark}><CheckIcon />Mark as applied</button>}
+            {!j.application && <button type="button" className="button" disabled={marking} onClick={() => record(() => track.applied(j))}><CheckIcon />Mark as applied</button>}
             <LevelTag level={j.level} />
           </div>
+          {!j.application && !j.flag && (
+            <div className="flagging" role="group" aria-label="Flag this job and hide it">
+              <span><FlagIcon />Not a fit?</span>
+              {/* The next job slides into place, so the second half of a double click mustn't flag that one too. */}
+              {(Object.keys(FLAGS) as FlagReason[]).map((r) => <button type="button" className="button" key={r} disabled={marking} onClick={(e) => { if (e.detail < 2) void record(() => onFlag(r)); }}>{FLAGS[r]}</button>)}
+            </div>
+          )}
+          {j.flag && (
+            <div className="applied applied-line">
+              <p role="status"><b>{FLAGS[j.flag.reason]}</b>, flagged {dateText(j.flag.flagged_on)}</p>
+              <button type="button" className="button plain" disabled={marking} onClick={() => record(() => track.unflag(j.flag!.id))}>Put it back</button>
+            </div>
+          )}
           {error && <p className="error" role="alert">{error}</p>}
           {j.application && <Applied key={j.id} job={j} track={track} />}
           <dl>{facts.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>

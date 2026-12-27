@@ -32,9 +32,13 @@ HEADERS = {
 XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 
 
+class Flag(BaseModel):
+    reason: Literal["not_interested", "not_qualified"]
+
+
 class ExportRequest(BaseModel):
     format: Literal["xlsx", "csv"]
-    ids: list[str] | None = None        # None = every job, otherwise these, in this order
+    ids: list[str] | None = None        # None = every job not flagged, otherwise these, in this order
 
 
 @lru_cache(maxsize=1)
@@ -111,9 +115,9 @@ def create_app(db_path: str | Path = ROOT / "data/app.db", search=search_once) -
     @app.post("/api/searches/{search_id}/export")
     def export(search_id: str, req: ExportRequest) -> Response:
         found = store.search(search_id) or _missing()
-        jobs = found["jobs"]
+        jobs = [j for j in found["jobs"] if not j["flag"]]
         if req.ids is not None:
-            by_id = {j["id"]: j for j in jobs}
+            by_id = {j["id"]: j for j in found["jobs"]}
             jobs = [by_id[i] for i in dict.fromkeys(req.ids) if i in by_id]
         body, kind = (to_xlsx(jobs), XLSX) if req.format == "xlsx" else (to_csv(jobs), "text/csv; charset=utf-8")
         name = filename(found["searched"], found["finished_at"], req.format)
@@ -152,6 +156,14 @@ def create_app(db_path: str | Path = ROOT / "data/app.db", search=search_once) -
     def remove_application(application_id: str) -> list[dict]:
         store.delete_application(application_id)
         return store.applications()
+
+    @app.post("/api/searches/{search_id}/jobs/{job_id}/flag", status_code=204)
+    def flag(search_id: str, job_id: str, req: Flag) -> None:
+        store.flag(find_job(search_id, job_id), req.reason)
+
+    @app.delete("/api/flagged/{flag_id}", status_code=204)
+    def unflag(flag_id: str) -> None:
+        store.unflag(flag_id)
 
     def find_job(search_id: str, job_id: str) -> dict:
         found = store.search(search_id) or _missing()

@@ -83,3 +83,48 @@ def test_unknown_jobs_and_unsafe_notes(app):
     client.post(f"/api/searches/s1/jobs/{job}/applied")
     r = client.put(f"/api/applications/{job}", json={"notes": "ssn 123-45-6789"})
     assert r.status_code == 422 and "6789" not in r.text
+
+
+def flags(client, search_id):
+    return [j["flag"] and j["flag"]["reason"] for j in client.get(f"/api/searches/{search_id}").json()["jobs"]]
+
+
+def test_flagged_job_leaves_downloads_and_can_be_put_back(app):
+    client, store = app
+    ids = add(store, "s1", make_job(), make_job("Nurse", "Mercy"))
+    assert flags(client, "s1") == [None, None]
+    for reason in ("not_interested", "not_qualified"):      # flagging again changes the reason
+        assert client.post(f"/api/searches/s1/jobs/{ids[0]}/flag", json={"reason": reason}).status_code == 204
+        assert flags(client, "s1") == [reason, None]
+    text = client.post("/api/searches/s1/export", json={"format": "csv"}).content.decode("utf-8-sig")
+    assert [r["Job Title"] for r in csv.DictReader(io.StringIO(text))] == ["Nurse"]
+    assert client.delete(f"/api/flagged/{ids[0]}").status_code == 204
+    assert flags(client, "s1") == [None, None]
+
+
+def test_flag_covers_later_searches_and_other_sites_but_not_similar_jobs(app):
+    client, store = app
+    [first] = add(store, "s1", make_job("Data Analyst", "ATC"))
+    client.post(f"/api/searches/s1/jobs/{first}/flag", json={"reason": "not_qualified"})
+    copy, *_ = add(store, "s2", make_job("Data Analyst", "ATC, Inc.", source="Glassdoor", job_url="https://www.glassdoor.com/job-listing/x?jl=99"),
+                   make_job("Senior Data Analyst", "ATC", job_url="https://x.example/2"), make_job("Data Analyst", "Acme", job_url="https://x.example/3"))
+    assert flags(client, "s2") == ["not_qualified", None, None]
+    client.post(f"/api/searches/s2/jobs/{copy}/flag", json={"reason": "not_interested"})      # still one flag, so one undo is enough
+    flag = client.get("/api/searches/s2").json()["jobs"][0]["flag"]
+    client.delete(f"/api/flagged/{flag['id']}")
+    assert flags(client, "s1") + flags(client, "s2") == [None] * 4
+
+
+def test_a_job_applied_to_is_never_hidden(app):
+    client, store = app
+    [job] = add(store, "s1", make_job())
+    client.post(f"/api/searches/s1/jobs/{job}/flag", json={"reason": "not_interested"})
+    client.post(f"/api/searches/s1/jobs/{job}/applied")
+    assert flags(client, "s1") == [None]
+
+
+def test_bad_flags_are_refused(app):
+    client, store = app
+    [job] = add(store, "s1", make_job())
+    assert client.post(f"/api/searches/s1/jobs/{job}/flag", json={"reason": "other"}).status_code == 422
+    assert client.post("/api/searches/s1/jobs/nope/flag", json={"reason": "not_interested"}).status_code == 404

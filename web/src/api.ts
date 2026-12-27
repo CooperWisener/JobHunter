@@ -1,4 +1,4 @@
-import type { Application, Finished, Kit, Profile, Running, Saved, SearchForm, Summary } from "./types";
+import type { Application, Finished, FlagReason, Kit, Profile, Running, Saved, SearchForm, Summary } from "./types";
 
 export class ApiError extends Error {
   constructor(message: string, readonly status: number, readonly field?: string) {
@@ -46,6 +46,8 @@ export const api = {
   applied: (search: string, job: string) => json<Application[]>(`/searches/${search}/jobs/${job}/applied`, "POST"),
   setNotes: (id: string, notes: string) => json<Application[]>(`/applications/${id}`, "PUT", { notes }),
   removeApplication: (id: string) => json<Application[]>(`/applications/${id}`, "DELETE"),
+  flag: (search: string, job: string, reason: FlagReason) => send(`/searches/${search}/jobs/${job}/flag`, "POST", { reason }),
+  unflag: (id: string) => send(`/flagged/${id}`, "DELETE"),
   resumeUrl: (id: string) => `/api/resumes/${id}`,
   async download(id: string, format: "xlsx" | "csv", ids: string[] | null) {
     const res = await send(`/searches/${id}/export`, "POST", { format, ids });
