@@ -1,4 +1,4 @@
-import type { Application, Finished, FlagReason, Kit, Profile, Running, Saved, SearchForm, Summary } from "./types";
+import type { About, Application, Finished, FlagReason, Kit, Profile, Running, Saved, SearchForm, Summary } from "./types";
 
 export class ApiError extends Error {
   constructor(message: string, readonly status: number, readonly field?: string) {
@@ -27,6 +27,8 @@ async function send(path: string, method = "GET", body?: unknown): Promise<Respo
 const json = async <T,>(path: string, method?: string, body?: unknown): Promise<T> => (await send(path, method, body)).json();
 
 export const api = {
+  about: () => json<About>("/about"),
+  quit: () => send("/quit", "POST"),
   cities: (q: string) => json<string[]>(`/cities?q=${encodeURIComponent(q)}`),
   recent: () => json<{ running: string | null; recent: Summary[] }>("/searches"),
   start: (form: SearchForm) => json<{ id: string }>("/searches", "POST", form),

@@ -6,9 +6,29 @@ It reads public listings without logging in to any job site. It helps you apply 
 
 **Before you use it:** job sites' terms generally don't allow automated searching. Indeed's and LinkedIn's terms prohibit it, and an older version of Glassdoor's did too. The likeliest result is that a site blocks your searches for a while. Read the terms of the sites you search and decide for yourself. [docs/auto-apply-research.md](docs/auto-apply-research.md) has quotes and links.
 
-## Setup
+## Download
 
-You need [Python](https://www.python.org/downloads/) (built and tested on 3.13) and Git. These commands are for Windows PowerShell:
+| For | Download |
+|---|---|
+| Windows | [JobHunter-Setup.exe](https://github.com/CooperWisener/JobHunter/releases/latest/download/JobHunter-Setup.exe) |
+| Mac with an Apple chip (M1 or later) | [JobHunter-Mac-Apple-Silicon.dmg](https://github.com/CooperWisener/JobHunter/releases/latest/download/JobHunter-Mac-Apple-Silicon.dmg) |
+| Mac with an Intel chip | [JobHunter-Mac-Intel.dmg](https://github.com/CooperWisener/JobHunter/releases/latest/download/JobHunter-Mac-Intel.dmg) |
+| [Browser extension](#the-browser-extension) (optional) | [JobHunter-Extension.zip](https://github.com/CooperWisener/JobHunter/releases/latest/download/JobHunter-Extension.zip) |
+
+These links always get the newest version. Older ones are on the [Releases page](https://github.com/CooperWisener/JobHunter/releases). You don't need Python, an account or any keys.
+
+The app isn't signed, because that takes a paid certificate, so your computer will warn you the first time:
+
+- **Windows:** at "Windows protected your PC", click **More info**, then **Run anyway**.
+- **Mac:** open the disk image and drag JobHunter to Applications. Open it once and close the warning. Then go to **System Settings > Privacy & Security**, scroll down, click **Open Anyway** next to JobHunter, and confirm.
+
+Open JobHunter like any other app. It has no window of its own: it opens a page in your browser and keeps running after you close the tab. To stop it, click **Quit** at the top of the page.
+
+**To update,** download the newest version and install it over the old one. On a Mac, quit JobHunter first. JobHunter doesn't check for updates. The start page shows which version you have. Your profile, applications and searches are kept, even if you remove the app.
+
+## Run it from the source code
+
+Use this if you want to change the code. You need [Python](https://www.python.org/downloads/) (built and tested on 3.13) and Git. These commands are for Windows PowerShell:
 
 ```powershell
 git clone https://github.com/CooperWisener/JobHunter.git
@@ -19,15 +39,17 @@ python -m venv .venv
 
 On macOS or Linux, use `.venv/bin/python` in place of `.\.venv\Scripts\python.exe`.
 
-You don't need any accounts or keys.
-
-## Using the app
+Then start it:
 
 ```powershell
 .\.venv\Scripts\python.exe app.py
 ```
 
 It opens in your browser at http://127.0.0.1:8765. Keep the PowerShell window open while you use it, and press Ctrl+C to stop.
+
+This copy and the downloaded app keep separate details. To move yours to the downloaded app, quit both and copy the `data` folder into the downloaded app's folder ([where it is](#your-personal-details)).
+
+## Using the app
 
 - **Search** up to 5 job titles and 5 cities at once. Save a search to run it again later.
 - **Choose what to include:** job level, remote or not, pay, job type, posting date, and words to leave out.
@@ -48,8 +70,10 @@ The JobHunter extension fills in application forms from your profile, in Chrome,
 
 **Install it**
 
-- **Chrome or Edge:** open `chrome://extensions` (or `edge://extensions`), turn on **Developer mode**, click **Load unpacked**, and choose the `extension` folder.
-- **Firefox:** open `about:debugging#/runtime/this-firefox`, click **Load Temporary Add-on**, and choose `extension/manifest.json`. Firefox removes it when you close the browser, so you'll need to load it again. Keeping it installed needs a copy signed by Mozilla, which takes a free Mozilla account ([how signing works](https://extensionworkshop.com/documentation/publish/signing-and-distribution-overview/)).
+Download [JobHunter-Extension.zip](https://github.com/CooperWisener/JobHunter/releases/latest/download/JobHunter-Extension.zip) and unzip it to a folder you'll keep. If you have the source code, use its `extension` folder instead.
+
+- **Chrome or Edge:** open `chrome://extensions` (or `edge://extensions`), turn on **Developer mode**, click **Load unpacked**, and choose that folder. To update, replace the files in it with the new ones and click the reload arrow on JobHunter's card.
+- **Firefox:** open `about:debugging#/runtime/this-firefox`, click **Load Temporary Add-on**, and choose `manifest.json` in that folder. Firefox removes it when you close the browser, so you'll need to load it again. Keeping it installed needs a copy signed by Mozilla, which takes a free Mozilla account ([how signing works](https://extensionworkshop.com/documentation/publish/signing-and-distribution-overview/)).
 
 **Use it**
 
@@ -72,7 +96,10 @@ The JobHunter extension fills in application forms from your profile, in Chrome,
 
 ### Your personal details
 
-- Your profile, resumes and applications are stored only on your computer, in `data/app.db` and `data/resumes/`. Git ignores that folder.
+- Your profile, resumes and applications are stored only on your computer, in a `data` folder:
+  - **Windows:** `%LOCALAPPDATA%\JobHunter\data`
+  - **Mac:** `~/Library/Application Support/JobHunter/data`
+  - **Source code:** `data` in the project folder, which Git ignores
 - They aren't encrypted, so anyone who can use your computer account can read them.
 - JobHunter doesn't send them anywhere. The browser extension puts them into a form only when you click **Fill this page**, and that site can then see them.
 - There's no place for your Social Security number, birth date, bank details or passwords. Don't add them to notes or answers.
@@ -98,7 +125,7 @@ If none of these apply, the level is "Unclear". You choose which levels to see, 
 - **Direct company links mostly come from Indeed.** LinkedIn and Glassdoor usually link to their own pages.
 - **The extension can break when a site changes its form.** Always check what it filled in.
 
-Each time the app starts, it writes a log to `logs/` with its searches and any site errors.
+Each time the app starts, it writes a log to the `logs` folder, beside `data`, with its searches and any site errors.
 
 ## Tests
 
@@ -110,11 +137,24 @@ The tests don't use the internet. The extension's tests need [Node.js](https://n
 
 To change the page itself, you also need [Node.js](https://nodejs.org). Run `npm install`, `npm test` and `npm run build` in the `web` folder. The built page is included, so you don't need Node just to use the app.
 
+## Releases
+
+Every merge into `main` makes a new release. [The workflow](.github/workflows/release.yml) runs the tests, builds the Windows and Mac apps and the extension, tries out the apps, and publishes them with the next version number. If anything fails, nothing is published and the links above keep getting the last good version. Pull requests go through the same steps without publishing. Changes to documents alone don't make a release.
+
+To build the app for the computer you're on:
+
+```powershell
+.\.venv\Scripts\python.exe -m pip install -r installer/requirements.txt
+.\.venv\Scripts\pyinstaller.exe --noconfirm installer/jobhunter.spec
+```
+
 ## How the code is organized
 
 | File | Job |
 |---|---|
-| `app.py` | Starts the app |
+| `app.py` | Starts the app from the source code |
+| `jobhunter/installed.py` | Starts and stops the downloaded app |
+| `installer/` | Builds the downloads |
 | `jobhunter/app/` | The app's server, downloads, profile and applications |
 | `jobhunter/search.py` | Runs a search from start to finish |
 | `jobhunter/matching.py` | Scores how close a job title is to the one you searched for |

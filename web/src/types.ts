@@ -90,6 +90,9 @@ export interface Profile {
 export interface Resume { id: string; name: string; size: number; added_at: string; is_default: boolean; path: string }
 
 /** Everything needed to apply: the person's details and their resumes. */
+export interface About { version: string; installed: boolean }
+/** installed: the downloaded app, which has no window of its own to close. */
+export interface About { version: string; installed: boolean }
 export interface Kit { profile: Profile; resumes: Resume[] }
 
 export interface Application {

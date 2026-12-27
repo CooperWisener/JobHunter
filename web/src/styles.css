@@ -98,6 +98,10 @@ button, .button, .choice span, input, select, .tokens, tbody tr { transition: ba
 /* Page: search on the left, results on the right */
 .layout { display: grid; grid-template-columns: 23rem minmax(0, 1fr); align-items: start; }
 main { width: 100%; max-width: 84rem; padding: 2rem 2rem 4rem; }
+.version { margin-top: 1.5rem; }
+.stopped { margin: 0 auto; padding-top: 20vh; text-align: center; }
+.stopped h1:focus { outline: none; }
+.stopped .lead { margin-inline: auto; }
 .lead { max-width: 60ch; margin-top: .5rem; font-size: 1.125rem; color: var(--muted); }
 
 /* Search form */

@@ -1,15 +1,16 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api, ApiError } from "./api";
 import { ApplicationsPage } from "./ApplicationsPage";
-import { HistoryIcon, ListIcon, PersonIcon, PrevIcon, SearchIcon } from "./icons";
+import { HistoryIcon, ListIcon, PersonIcon, PrevIcon, QuitIcon, SearchIcon } from "./icons";
 import { Library } from "./Library";
 import { BLANK, listText, siteName } from "./logic";
 import { ProfilePage } from "./ProfilePage";
 import { Results } from "./Results";
 import { SearchForm, type FormErrors } from "./SearchForm";
 import { ThemeToggle } from "./ThemeToggle";
-import type { Application, Finished, Kit, Running, Saved, SearchForm as Form, Summary, Tracking } from "./types";
+import type { About, Application, Finished, Kit, Running, Saved, SearchForm as Form, Summary, Tracking } from "./types";
 
+const NEWEST = "https://github.com/CooperWisener/JobHunter/releases/latest";
 const isFinished = (s: Finished | Running): s is Finished => s.status === "done" || s.status === "cancelled";
 const idFromUrl = () => /^#\/search\/(\w+)$/.exec(location.hash)?.[1] ?? null;
 type Page = "search" | "profile" | "applications";
@@ -28,6 +29,8 @@ export function App() {
   const [kit, setKit] = useState<Kit | null>(null);
   const [applications, setApplications] = useState<Application[]>([]);
   const [kitError, setKitError] = useState("");
+  const [about, setAbout] = useState<About | null>(null);
+  const [stopped, setStopped] = useState(false);
   const latest = useRef(form); // up to date even between renders, e.g. when leaving a box and pressing Search in one click
   const watching = useRef<string | null>(null);
   const focusResults = useRef(false);
@@ -76,6 +79,7 @@ export function App() {
 
   useEffect(() => {
     api.saved().then(setSaved).catch(fail);
+    api.about().then(setAbout).catch(() => {}); // only adds the Quit button and version
     Promise.all([api.profile(), api.applications()]).then(([k, a]) => { setKit(k); setApplications(a); }).catch((e: Error) => setKitError(e.message));
     refreshRecent().then((r) => {
       const id = r.running ?? idFromUrl();
@@ -185,6 +189,18 @@ export function App() {
   );
   const atHome = !running && !results;
 
+  function quit() {
+    if (running && !confirm("A search is still running. Quit and lose it?")) return;
+    watching.current = null;
+    api.quit().then(() => setStopped(true)).catch(fail);
+  }
+  if (stopped) return (
+    <main className="stopped">
+      <h1 tabIndex={-1} ref={(h) => h?.focus()}>JobHunter has stopped</h1>
+      <p className="lead">You can close this tab. Open JobHunter from your apps when you need it again.</p>
+    </main>
+  );
+
   return (
     <>
       <header className="top">
@@ -193,6 +209,7 @@ export function App() {
           {page === "search" && !atHome && <button type="button" className="button plain" popoverTarget="library-menu"><HistoryIcon />Saved and recent</button>}
           <a className="button plain" href="#/applications" aria-current={page === "applications" ? "page" : undefined}><ListIcon />Applications</a>
           <a className="button plain" href="#/profile" aria-current={page === "profile" ? "page" : undefined}><PersonIcon />Profile</a>
+          {about?.installed && <button type="button" className="button plain" onClick={quit}><QuitIcon />Quit</button>}
           <ThemeToggle />
         </div>
       </header>
@@ -213,6 +230,7 @@ export function App() {
               <h1>Find jobs across Indeed, Glassdoor and LinkedIn</h1>
               <p className="lead">Search several job titles and cities at once, see the experience each job asks for, and download the list.</p>
               {library}
+              {about?.version && <p className="hint version">Version {about.version}. <a href={NEWEST} target="_blank" rel="noopener noreferrer">Get the newest version<span className="sr"> (opens a new tab)</span></a></p>}
             </>
           )}
         </main>
